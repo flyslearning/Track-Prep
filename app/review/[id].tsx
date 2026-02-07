@@ -1,0 +1,159 @@
+import React, { useState, useMemo, useCallback } from 'react';
+import { StyleSheet, Text, View, Pressable, Platform, Dimensions } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useLocalSearchParams, router } from 'expo-router';
+import { Ionicons } from '@expo/vector-icons';
+import Animated, { useAnimatedStyle, useSharedValue, withTiming, FadeInDown, interpolate } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
+import Colors from '@/constants/colors';
+import { useApp } from '@/lib/context';
+import { Storage, Flashcard } from '@/lib/storage';
+
+const { width } = Dimensions.get('window');
+
+export default function ReviewScreen() {
+  const { id } = useLocalSearchParams<{ id: string }>();
+  const insets = useSafeAreaInsets();
+  const { decks, flashcards, saveFlashcard, updateStreak } = useApp();
+  const [currentIndex, setCurrentIndex] = useState(0);
+  const [showAnswer, setShowAnswer] = useState(false);
+  const [reviewed, setReviewed] = useState(0);
+  const flipProgress = useSharedValue(0);
+
+  const deck = decks.find(d => d.id === id);
+  const dueCards = useMemo(() => {
+    const deckCards = flashcards.filter(c => c.deckId === id);
+    return Storage.getDueFlashcards(deckCards);
+  }, [flashcards, id]);
+
+  const currentCard = dueCards[currentIndex];
+  const isFinished = currentIndex >= dueCards.length;
+
+  const flipCard = () => {
+    setShowAnswer(!showAnswer);
+    flipProgress.value = withTiming(showAnswer ? 0 : 1, { duration: 300 });
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+  };
+
+  const handleReview = useCallback(async (quality: number) => {
+    if (!currentCard) return;
+    const updated = Storage.reviewFlashcard(currentCard, quality);
+    await saveFlashcard(updated);
+    await updateStreak({ cardsReviewed: 1 });
+    setReviewed(r => r + 1);
+    setShowAnswer(false);
+    flipProgress.value = withTiming(0, { duration: 200 });
+    setCurrentIndex(i => i + 1);
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  }, [currentCard, saveFlashcard, updateStreak]);
+
+  const frontStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(flipProgress.value, [0, 0.5, 1], [1, 0, 0]),
+    transform: [{ rotateY: `${interpolate(flipProgress.value, [0, 1], [0, 180])}deg` }],
+  }));
+
+  const backStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(flipProgress.value, [0, 0.5, 1], [0, 0, 1]),
+    transform: [{ rotateY: `${interpolate(flipProgress.value, [0, 1], [180, 360])}deg` }],
+  }));
+
+  if (!deck) return (
+    <View style={[styles.container, { paddingTop: Platform.OS === 'web' ? 67 : insets.top }]}>
+      <Text style={styles.errorText}>Deck not found</Text>
+    </View>
+  );
+
+  return (
+    <View style={[styles.container, { paddingTop: Platform.OS === 'web' ? 67 : insets.top }]}>
+      <View style={styles.header}>
+        <Pressable onPress={() => router.back()} style={styles.backBtn}>
+          <Ionicons name="close" size={24} color={Colors.text} />
+        </Pressable>
+        <View style={styles.headerCenter}>
+          <Text style={styles.headerTitle}>{deck.name}</Text>
+          {!isFinished && <Text style={styles.headerSub}>{currentIndex + 1} / {dueCards.length}</Text>}
+        </View>
+        <View style={{ width: 40 }} />
+      </View>
+
+      {!isFinished && (
+        <View style={styles.progressRow}>
+          <View style={styles.progressBg}>
+            <View style={[styles.progressFill, { width: `${(currentIndex / dueCards.length) * 100}%` }]} />
+          </View>
+        </View>
+      )}
+
+      {isFinished ? (
+        <Animated.View entering={FadeInDown.springify()} style={styles.finishWrap}>
+          <View style={styles.finishIcon}>
+            <Ionicons name="checkmark-circle" size={64} color={Colors.success} />
+          </View>
+          <Text style={styles.finishTitle}>Session Complete!</Text>
+          <Text style={styles.finishText}>You reviewed {reviewed} card{reviewed !== 1 ? 's' : ''}</Text>
+          <Pressable style={styles.doneBtn} onPress={() => router.back()}>
+            <Text style={styles.doneBtnText}>Done</Text>
+          </Pressable>
+        </Animated.View>
+      ) : currentCard && (
+        <View style={styles.cardArea}>
+          <Pressable onPress={flipCard} style={styles.cardPressable}>
+            <Animated.View style={[styles.card, frontStyle]}>
+              <Text style={styles.cardLabel}>Question</Text>
+              <Text style={styles.cardText}>{currentCard.question}</Text>
+              <Text style={styles.tapHint}>Tap to reveal answer</Text>
+            </Animated.View>
+            <Animated.View style={[styles.card, styles.cardBack, backStyle]}>
+              <Text style={styles.cardLabel}>Answer</Text>
+              <Text style={styles.cardText}>{currentCard.answer}</Text>
+            </Animated.View>
+          </Pressable>
+
+          {showAnswer && (
+            <Animated.View entering={FadeInDown.springify()} style={styles.ratingRow}>
+              {[
+                { label: 'Again', quality: 1, color: Colors.danger },
+                { label: 'Hard', quality: 2, color: Colors.warning },
+                { label: 'Good', quality: 3, color: Colors.primary },
+                { label: 'Easy', quality: 5, color: Colors.success },
+              ].map(({ label, quality, color }) => (
+                <Pressable key={label} style={[styles.ratingBtn, { borderColor: color }]} onPress={() => handleReview(quality)}>
+                  <Text style={[styles.ratingText, { color }]}>{label}</Text>
+                </Pressable>
+              ))}
+            </Animated.View>
+          )}
+        </View>
+      )}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  container: { flex: 1, backgroundColor: Colors.background },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.surfaceSecondary, alignItems: 'center', justifyContent: 'center' },
+  headerCenter: { flex: 1, alignItems: 'center' },
+  headerTitle: { fontSize: 17, fontFamily: 'Inter_600SemiBold', color: Colors.text },
+  headerSub: { fontSize: 13, fontFamily: 'Inter_400Regular', color: Colors.textSecondary },
+  progressRow: { paddingHorizontal: 20, marginBottom: 20 },
+  progressBg: { height: 4, backgroundColor: Colors.borderLight, borderRadius: 2 },
+  progressFill: { height: 4, backgroundColor: Colors.primary, borderRadius: 2 },
+  cardArea: { flex: 1, paddingHorizontal: 20, justifyContent: 'center' },
+  cardPressable: { height: 280, marginBottom: 32 },
+  card: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: Colors.surface, borderRadius: 24, padding: 28, justifyContent: 'center', alignItems: 'center', backfaceVisibility: 'hidden' },
+  cardBack: { backgroundColor: Colors.primaryLight },
+  cardLabel: { fontSize: 13, fontFamily: 'Inter_500Medium', color: Colors.textSecondary, marginBottom: 12, textTransform: 'uppercase' as const, letterSpacing: 1 },
+  cardText: { fontSize: 20, fontFamily: 'Inter_600SemiBold', color: Colors.text, textAlign: 'center', lineHeight: 30 },
+  tapHint: { position: 'absolute', bottom: 20, fontSize: 13, fontFamily: 'Inter_400Regular', color: Colors.textTertiary },
+  ratingRow: { flexDirection: 'row', justifyContent: 'center', gap: 10, paddingBottom: 40 },
+  ratingBtn: { borderWidth: 1.5, borderRadius: 12, paddingHorizontal: 16, paddingVertical: 10 },
+  ratingText: { fontSize: 14, fontFamily: 'Inter_600SemiBold' },
+  finishWrap: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40 },
+  finishIcon: { marginBottom: 20 },
+  finishTitle: { fontSize: 24, fontFamily: 'Inter_700Bold', color: Colors.text, marginBottom: 8 },
+  finishText: { fontSize: 15, fontFamily: 'Inter_400Regular', color: Colors.textSecondary, marginBottom: 32 },
+  doneBtn: { backgroundColor: Colors.primary, borderRadius: 14, paddingHorizontal: 40, paddingVertical: 14 },
+  doneBtnText: { fontSize: 16, fontFamily: 'Inter_600SemiBold', color: '#fff' },
+  errorText: { fontSize: 16, fontFamily: 'Inter_400Regular', color: Colors.textSecondary, textAlign: 'center', paddingTop: 100 },
+});
