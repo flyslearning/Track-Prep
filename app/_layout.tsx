@@ -20,6 +20,8 @@ function RootLayoutNav() {
       <Stack.Screen name="note/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="review/[id]" options={{ headerShown: false }} />
       <Stack.Screen name="focus" options={{ headerShown: false, presentation: 'fullScreenModal' }} />
+      <Stack.Screen name="settings" options={{ headerShown: false }} />
+      <Stack.Screen name="history" options={{ headerShown: false }} />
     </Stack>
   );
 }

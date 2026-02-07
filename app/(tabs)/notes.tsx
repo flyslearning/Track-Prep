@@ -2,6 +2,7 @@ import React, { useState, useMemo } from 'react';
 import { StyleSheet, Text, View, ScrollView, Pressable, TextInput, Platform, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
@@ -24,24 +25,14 @@ export default function NotesScreen() {
     if (!search.trim()) return sorted;
     const q = search.toLowerCase();
     return sorted.filter(n =>
-      n.title.toLowerCase().includes(q) ||
-      n.content.toLowerCase().includes(q) ||
-      n.tags.some(t => t.toLowerCase().includes(q))
+      n.title.toLowerCase().includes(q) || n.content.toLowerCase().includes(q) || n.tags.some(t => t.toLowerCase().includes(q))
     );
   }, [notes, search]);
 
   const createNote = async () => {
     const n: Note = {
-      id: generateId(),
-      topicId: null,
-      syllabusId: null,
-      title: '',
-      content: '',
-      tags: [],
-      pinned: false,
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString(),
-      checklist: [],
+      id: generateId(), topicId: null, syllabusId: null, title: '', content: '',
+      tags: [], pinned: false, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(), checklist: [],
     };
     await saveNote(n);
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -49,14 +40,8 @@ export default function NotesScreen() {
   };
 
   const handleDelete = (id: string) => {
-    if (Platform.OS === 'web') {
-      if (confirm('Delete this note?')) deleteNote(id);
-    } else {
-      Alert.alert('Delete Note', 'Delete this note?', [
-        { text: 'Cancel', style: 'cancel' },
-        { text: 'Delete', style: 'destructive', onPress: () => deleteNote(id) },
-      ]);
-    }
+    if (Platform.OS === 'web') { if (confirm('Delete this note?')) deleteNote(id); }
+    else { Alert.alert('Delete Note', 'Delete this note?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Delete', style: 'destructive', onPress: () => deleteNote(id) }]); }
   };
 
   return (
@@ -67,30 +52,25 @@ export default function NotesScreen() {
           <Ionicons name="add" size={24} color={Colors.primary} />
         </Pressable>
       </View>
-
       <View style={styles.searchWrap}>
         <Ionicons name="search" size={18} color={Colors.textTertiary} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Search notes..."
-          placeholderTextColor={Colors.textTertiary}
-          value={search}
-          onChangeText={setSearch}
-        />
+        <TextInput style={styles.searchInput} placeholder="Search notes..." placeholderTextColor={Colors.textTertiary} value={search} onChangeText={setSearch} />
+        {search.length > 0 && (
+          <Pressable onPress={() => setSearch('')}><Ionicons name="close-circle" size={18} color={Colors.textTertiary} /></Pressable>
+        )}
       </View>
-
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         {filteredNotes.length === 0 ? (
           <View style={styles.empty}>
-            <Ionicons name="document-text-outline" size={48} color={Colors.textTertiary} />
+            <View style={styles.emptyIcon}><Ionicons name="document-text-outline" size={40} color={Colors.textTertiary} /></View>
             <Text style={styles.emptyTitle}>{search ? 'No results' : 'No notes yet'}</Text>
-            <Text style={styles.emptyText}>{search ? 'Try a different search term' : 'Tap + to create your first note'}</Text>
+            <Text style={styles.emptyText}>{search ? 'Try a different search' : 'Tap + to create your first note'}</Text>
           </View>
         ) : (
           filteredNotes.map((n, i) => (
-            <Animated.View key={n.id} entering={FadeInDown.delay(i * 40).springify()}>
+            <Animated.View key={n.id} entering={FadeInDown.delay(i * 50).springify()}>
               <Pressable
-                style={({ pressed }) => [styles.noteCard, pressed && { transform: [{ scale: 0.98 }] }]}
+                style={({ pressed }) => [styles.noteCard, pressed && { transform: [{ scale: 0.97 }] }]}
                 onPress={() => router.push(`/note/${n.id}`)}
                 onLongPress={() => handleDelete(n.id)}
               >
@@ -104,19 +84,15 @@ export default function NotesScreen() {
                   {n.tags.length > 0 && (
                     <View style={styles.tagRow}>
                       {n.tags.slice(0, 2).map(t => (
-                        <View key={t} style={styles.tag}>
-                          <Text style={styles.tagText}>{t}</Text>
-                        </View>
+                        <View key={t} style={styles.tag}><Text style={styles.tagText}>{t}</Text></View>
                       ))}
                     </View>
                   )}
                 </View>
                 {n.checklist.length > 0 && (
                   <View style={styles.checkInfo}>
-                    <Ionicons name="checkbox-outline" size={14} color={Colors.textSecondary} />
-                    <Text style={styles.checkText}>
-                      {n.checklist.filter(c => c.checked).length}/{n.checklist.length}
-                    </Text>
+                    <Ionicons name="checkbox" size={14} color={Colors.primary} />
+                    <Text style={styles.checkText}>{n.checklist.filter(c => c.checked).length}/{n.checklist.length}</Text>
                   </View>
                 )}
               </Pressable>
@@ -133,22 +109,23 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12 },
   title: { fontSize: 28, fontFamily: 'Inter_700Bold', color: Colors.text },
-  addBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
-  searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 20, backgroundColor: Colors.surfaceSecondary, borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, marginBottom: 12 },
+  addBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: Colors.primary + '20', alignItems: 'center', justifyContent: 'center' },
+  searchWrap: { flexDirection: 'row', alignItems: 'center', gap: 10, marginHorizontal: 20, backgroundColor: Colors.surface, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 12, marginBottom: 12, borderWidth: 1, borderColor: Colors.border },
   searchInput: { flex: 1, fontSize: 15, fontFamily: 'Inter_400Regular', color: Colors.text },
   scrollContent: { paddingHorizontal: 20 },
   empty: { alignItems: 'center', justifyContent: 'center', paddingTop: 80, gap: 8 },
-  emptyTitle: { fontSize: 18, fontFamily: 'Inter_600SemiBold', color: Colors.text, marginTop: 8 },
+  emptyIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  emptyTitle: { fontSize: 20, fontFamily: 'Inter_700Bold', color: Colors.text },
   emptyText: { fontSize: 14, fontFamily: 'Inter_400Regular', color: Colors.textSecondary, textAlign: 'center' },
-  noteCard: { backgroundColor: Colors.surface, borderRadius: 16, padding: 16, marginBottom: 10 },
-  noteTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  noteTitle: { fontSize: 16, fontFamily: 'Inter_600SemiBold', color: Colors.text, flex: 1, marginRight: 8 },
-  noteContent: { fontSize: 13, fontFamily: 'Inter_400Regular', color: Colors.textSecondary, lineHeight: 19, marginBottom: 8 },
+  noteCard: { backgroundColor: Colors.surface, borderRadius: 18, padding: 18, marginBottom: 12, borderWidth: 1, borderColor: Colors.border },
+  noteTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 },
+  noteTitle: { fontSize: 16, fontFamily: 'Inter_700Bold', color: Colors.text, flex: 1, marginRight: 8 },
+  noteContent: { fontSize: 13, fontFamily: 'Inter_400Regular', color: Colors.textSecondary, lineHeight: 20, marginBottom: 10 },
   noteBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   noteDate: { fontSize: 12, fontFamily: 'Inter_400Regular', color: Colors.textTertiary },
-  tagRow: { flexDirection: 'row', gap: 4 },
-  tag: { backgroundColor: Colors.primaryLight, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
-  tagText: { fontSize: 11, fontFamily: 'Inter_500Medium', color: Colors.primary },
-  checkInfo: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 },
-  checkText: { fontSize: 12, fontFamily: 'Inter_400Regular', color: Colors.textSecondary },
+  tagRow: { flexDirection: 'row', gap: 6 },
+  tag: { backgroundColor: Colors.primary + '20', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
+  tagText: { fontSize: 11, fontFamily: 'Inter_600SemiBold', color: Colors.primary },
+  checkInfo: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: Colors.border },
+  checkText: { fontSize: 12, fontFamily: 'Inter_500Medium', color: Colors.textSecondary },
 });

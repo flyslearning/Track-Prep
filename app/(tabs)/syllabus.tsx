@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { StyleSheet, Text, View, ScrollView, Pressable, TextInput, Modal, Platform, Alert } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import Animated, { FadeInDown, FadeIn } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
@@ -23,12 +24,8 @@ export default function SyllabusScreen() {
   const handleCreate = async () => {
     if (!name.trim()) return;
     const s: Syllabus = {
-      id: generateId(),
-      name: name.trim(),
-      description: description.trim(),
-      createdDate: new Date().toISOString(),
-      deadline: deadline.trim() || null,
-      color: selectedColor,
+      id: generateId(), name: name.trim(), description: description.trim(),
+      createdDate: new Date().toISOString(), deadline: deadline.trim() || null, color: selectedColor,
     };
     await saveSyllabus(s);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -37,9 +34,7 @@ export default function SyllabusScreen() {
 
   const handleDelete = (id: string, itemName: string) => {
     if (Platform.OS === 'web') {
-      if (confirm(`Delete "${itemName}" and all its topics?`)) {
-        deleteSyllabus(id);
-      }
+      if (confirm(`Delete "${itemName}" and all its topics?`)) deleteSyllabus(id);
     } else {
       Alert.alert('Delete Subject', `Delete "${itemName}" and all its topics?`, [
         { text: 'Cancel', style: 'cancel' },
@@ -56,13 +51,16 @@ export default function SyllabusScreen() {
           <Ionicons name="add" size={24} color={Colors.primary} />
         </Pressable>
       </View>
-
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
         {syllabi.length === 0 ? (
           <View style={styles.empty}>
-            <Ionicons name="book-outline" size={48} color={Colors.textTertiary} />
+            <View style={styles.emptyIcon}><Ionicons name="book-outline" size={40} color={Colors.textTertiary} /></View>
             <Text style={styles.emptyTitle}>No subjects yet</Text>
             <Text style={styles.emptyText}>Add your first subject to start tracking progress</Text>
+            <Pressable onPress={() => setShowModal(true)} style={styles.emptyBtn}>
+              <Ionicons name="add" size={20} color="#fff" />
+              <Text style={styles.emptyBtnText}>Create Subject</Text>
+            </Pressable>
           </View>
         ) : (
           syllabi.map((s, i) => {
@@ -70,34 +68,31 @@ export default function SyllabusScreen() {
             const progress = Storage.getSyllabusProgress(subTopics);
             const deadlineText = formatDeadline(s.deadline);
             return (
-              <Animated.View key={s.id} entering={FadeInDown.delay(i * 60).springify()}>
+              <Animated.View key={s.id} entering={FadeInDown.delay(i * 80).springify()}>
                 <Pressable
-                  style={({ pressed }) => [styles.card, pressed && { transform: [{ scale: 0.98 }] }]}
+                  style={({ pressed }) => [styles.card, pressed && { transform: [{ scale: 0.97 }] }]}
                   onPress={() => router.push(`/syllabus/${s.id}`)}
                   onLongPress={() => handleDelete(s.id, s.name)}
                 >
-                  <View style={[styles.cardStripe, { backgroundColor: s.color }]} />
-                  <View style={styles.cardContent}>
-                    <View style={styles.cardTop}>
-                      <Text style={styles.cardTitle} numberOfLines={1}>{s.name}</Text>
-                      {deadlineText ? (
-                        <View style={[styles.deadlineBadge, deadlineText === 'Overdue' && { backgroundColor: Colors.dangerLight }]}>
-                          <Text style={[styles.deadlineText, deadlineText === 'Overdue' && { color: Colors.danger }]}>{deadlineText}</Text>
-                        </View>
-                      ) : null}
+                  <View style={styles.cardTop}>
+                    <View style={[styles.cardIconBg, { backgroundColor: s.color + '20' }]}>
+                      <Ionicons name="book" size={20} color={s.color} />
                     </View>
-                    {s.description ? <Text style={styles.cardDesc} numberOfLines={1}>{s.description}</Text> : null}
-                    <View style={styles.cardBottom}>
-                      <View style={styles.topicCount}>
-                        <Ionicons name="layers-outline" size={14} color={Colors.textSecondary} />
-                        <Text style={styles.topicText}>{subTopics.length} topics</Text>
+                    {deadlineText ? (
+                      <View style={[styles.deadlineBadge, deadlineText === 'Overdue' && { backgroundColor: Colors.dangerLight, borderColor: Colors.danger + '30' }]}>
+                        <Text style={[styles.deadlineText, deadlineText === 'Overdue' && { color: Colors.danger }]}>{deadlineText}</Text>
                       </View>
-                      <View style={styles.progressWrap}>
-                        <View style={styles.progressBg}>
-                          <View style={[styles.progressFill, { width: `${progress}%`, backgroundColor: s.color }]} />
-                        </View>
-                        <Text style={[styles.progressNum, { color: s.color }]}>{progress}%</Text>
+                    ) : null}
+                  </View>
+                  <Text style={styles.cardTitle} numberOfLines={1}>{s.name}</Text>
+                  {s.description ? <Text style={styles.cardDesc} numberOfLines={1}>{s.description}</Text> : null}
+                  <View style={styles.cardBottom}>
+                    <Text style={styles.topicText}>{subTopics.length} topics</Text>
+                    <View style={styles.progressWrap}>
+                      <View style={styles.progressBg}>
+                        <LinearGradient colors={[s.color, s.color + 'AA']} style={[styles.progressFill, { width: `${progress}%` }]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} />
                       </View>
+                      <Text style={[styles.progressNum, { color: s.color }]}>{progress}%</Text>
                     </View>
                   </View>
                 </Pressable>
@@ -111,49 +106,24 @@ export default function SyllabusScreen() {
       <Modal visible={showModal} animationType="slide" transparent>
         <Animated.View entering={FadeIn} style={styles.modalOverlay}>
           <View style={[styles.modalContent, { paddingBottom: Platform.OS === 'web' ? 34 : insets.bottom + 16 }]}>
+            <View style={styles.modalHandle} />
             <View style={styles.modalHeader}>
               <Text style={styles.modalTitle}>New Subject</Text>
-              <Pressable onPress={() => setShowModal(false)}>
-                <Ionicons name="close" size={24} color={Colors.text} />
-              </Pressable>
+              <Pressable onPress={() => setShowModal(false)}><Ionicons name="close" size={24} color={Colors.text} /></Pressable>
             </View>
-            <TextInput
-              style={styles.input}
-              placeholder="Subject name"
-              placeholderTextColor={Colors.textTertiary}
-              value={name}
-              onChangeText={setName}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Description (optional)"
-              placeholderTextColor={Colors.textTertiary}
-              value={description}
-              onChangeText={setDescription}
-            />
-            <TextInput
-              style={styles.input}
-              placeholder="Deadline (e.g., 2026-03-15)"
-              placeholderTextColor={Colors.textTertiary}
-              value={deadline}
-              onChangeText={setDeadline}
-            />
+            <TextInput style={styles.input} placeholder="Subject name" placeholderTextColor={Colors.textTertiary} value={name} onChangeText={setName} />
+            <TextInput style={styles.input} placeholder="Description (optional)" placeholderTextColor={Colors.textTertiary} value={description} onChangeText={setDescription} />
+            <TextInput style={styles.input} placeholder="Deadline (YYYY-MM-DD)" placeholderTextColor={Colors.textTertiary} value={deadline} onChangeText={setDeadline} />
             <Text style={styles.colorLabel}>Color</Text>
             <View style={styles.colorRow}>
               {SYLLABUS_COLORS.map(c => (
-                <Pressable
-                  key={c}
-                  onPress={() => setSelectedColor(c)}
-                  style={[styles.colorDot, { backgroundColor: c }, selectedColor === c && styles.colorDotSelected]}
-                />
+                <Pressable key={c} onPress={() => setSelectedColor(c)} style={[styles.colorDot, { backgroundColor: c }, selectedColor === c && styles.colorDotSelected]} />
               ))}
             </View>
-            <Pressable
-              style={[styles.createBtn, !name.trim() && { opacity: 0.5 }]}
-              onPress={handleCreate}
-              disabled={!name.trim()}
-            >
-              <Text style={styles.createBtnText}>Create Subject</Text>
+            <Pressable style={[styles.createBtn, !name.trim() && { opacity: 0.4 }]} onPress={handleCreate} disabled={!name.trim()}>
+              <LinearGradient colors={[Colors.gradient1, Colors.gradient2]} style={styles.createBtnGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+                <Text style={styles.createBtnText}>Create Subject</Text>
+              </LinearGradient>
             </Pressable>
           </View>
         </Animated.View>
@@ -166,35 +136,38 @@ const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 12 },
   title: { fontSize: 28, fontFamily: 'Inter_700Bold', color: Colors.text },
-  addBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.primaryLight, alignItems: 'center', justifyContent: 'center' },
+  addBtn: { width: 42, height: 42, borderRadius: 21, backgroundColor: Colors.primary + '20', alignItems: 'center', justifyContent: 'center' },
   scrollContent: { paddingHorizontal: 20 },
-  empty: { alignItems: 'center', justifyContent: 'center', paddingTop: 100, gap: 8 },
-  emptyTitle: { fontSize: 18, fontFamily: 'Inter_600SemiBold', color: Colors.text, marginTop: 8 },
-  emptyText: { fontSize: 14, fontFamily: 'Inter_400Regular', color: Colors.textSecondary, textAlign: 'center' },
-  card: { backgroundColor: Colors.surface, borderRadius: 16, flexDirection: 'row', marginBottom: 12, overflow: 'hidden' },
-  cardStripe: { width: 4 },
-  cardContent: { flex: 1, padding: 16 },
-  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
-  cardTitle: { fontSize: 16, fontFamily: 'Inter_600SemiBold', color: Colors.text, flex: 1, marginRight: 8 },
-  deadlineBadge: { backgroundColor: Colors.warningLight, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 8 },
-  deadlineText: { fontSize: 11, fontFamily: 'Inter_500Medium', color: Colors.warning },
-  cardDesc: { fontSize: 13, fontFamily: 'Inter_400Regular', color: Colors.textSecondary, marginBottom: 8 },
+  empty: { alignItems: 'center', justifyContent: 'center', paddingTop: 80, gap: 8 },
+  emptyIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  emptyTitle: { fontSize: 20, fontFamily: 'Inter_700Bold', color: Colors.text },
+  emptyText: { fontSize: 14, fontFamily: 'Inter_400Regular', color: Colors.textSecondary, textAlign: 'center', maxWidth: 250 },
+  emptyBtn: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: Colors.primary, borderRadius: 14, paddingHorizontal: 20, paddingVertical: 12, marginTop: 16 },
+  emptyBtnText: { fontSize: 15, fontFamily: 'Inter_600SemiBold', color: '#fff' },
+  card: { backgroundColor: Colors.surface, borderRadius: 20, padding: 18, marginBottom: 14, borderWidth: 1, borderColor: Colors.border },
+  cardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  cardIconBg: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  deadlineBadge: { backgroundColor: Colors.warningLight, borderWidth: 1, borderColor: Colors.warning + '30', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 10 },
+  deadlineText: { fontSize: 11, fontFamily: 'Inter_600SemiBold', color: Colors.warning },
+  cardTitle: { fontSize: 17, fontFamily: 'Inter_700Bold', color: Colors.text, marginBottom: 4 },
+  cardDesc: { fontSize: 13, fontFamily: 'Inter_400Regular', color: Colors.textSecondary, marginBottom: 10 },
   cardBottom: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: 8 },
-  topicCount: { flexDirection: 'row', alignItems: 'center', gap: 4 },
-  topicText: { fontSize: 12, fontFamily: 'Inter_400Regular', color: Colors.textSecondary },
-  progressWrap: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  progressBg: { width: 60, height: 4, backgroundColor: Colors.borderLight, borderRadius: 2 },
-  progressFill: { height: 4, borderRadius: 2 },
-  progressNum: { fontSize: 13, fontFamily: 'Inter_700Bold' },
+  topicText: { fontSize: 12, fontFamily: 'Inter_500Medium', color: Colors.textTertiary },
+  progressWrap: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  progressBg: { width: 80, height: 5, backgroundColor: Colors.surfaceTertiary, borderRadius: 3, overflow: 'hidden' },
+  progressFill: { height: 5, borderRadius: 3 },
+  progressNum: { fontSize: 14, fontFamily: 'Inter_700Bold' },
   modalOverlay: { flex: 1, backgroundColor: Colors.overlay, justifyContent: 'flex-end' },
-  modalContent: { backgroundColor: Colors.surface, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24 },
+  modalContent: { backgroundColor: Colors.backgroundCard, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 24 },
+  modalHandle: { width: 40, height: 4, borderRadius: 2, backgroundColor: Colors.surfaceTertiary, alignSelf: 'center', marginBottom: 16 },
   modalHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
-  modalTitle: { fontSize: 20, fontFamily: 'Inter_700Bold', color: Colors.text },
-  input: { backgroundColor: Colors.surfaceSecondary, borderRadius: 12, padding: 14, fontSize: 15, fontFamily: 'Inter_400Regular', color: Colors.text, marginBottom: 12 },
-  colorLabel: { fontSize: 14, fontFamily: 'Inter_600SemiBold', color: Colors.text, marginBottom: 10 },
-  colorRow: { flexDirection: 'row', gap: 10, marginBottom: 20, flexWrap: 'wrap' },
-  colorDot: { width: 32, height: 32, borderRadius: 16 },
-  colorDotSelected: { borderWidth: 3, borderColor: Colors.text },
-  createBtn: { backgroundColor: Colors.primary, borderRadius: 14, padding: 16, alignItems: 'center' },
-  createBtnText: { fontSize: 16, fontFamily: 'Inter_600SemiBold', color: '#fff' },
+  modalTitle: { fontSize: 22, fontFamily: 'Inter_700Bold', color: Colors.text },
+  input: { backgroundColor: Colors.surfaceSecondary, borderRadius: 14, padding: 16, fontSize: 15, fontFamily: 'Inter_400Regular', color: Colors.text, marginBottom: 12, borderWidth: 1, borderColor: Colors.border },
+  colorLabel: { fontSize: 14, fontFamily: 'Inter_600SemiBold', color: Colors.text, marginBottom: 12, marginTop: 4 },
+  colorRow: { flexDirection: 'row', gap: 10, marginBottom: 24, flexWrap: 'wrap' },
+  colorDot: { width: 34, height: 34, borderRadius: 17 },
+  colorDotSelected: { borderWidth: 3, borderColor: '#fff' },
+  createBtn: { borderRadius: 16, overflow: 'hidden' },
+  createBtnGradient: { paddingVertical: 16, alignItems: 'center', borderRadius: 16 },
+  createBtnText: { fontSize: 16, fontFamily: 'Inter_700Bold', color: '#fff' },
 });

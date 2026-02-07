@@ -12,7 +12,6 @@ export default function NoteDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
   const { notes, saveNote } = useApp();
-
   const note = notes.find(n => n.id === id);
   const [title, setTitle] = useState(note?.title || '');
   const [content, setContent] = useState(note?.content || '');
@@ -22,24 +21,12 @@ export default function NoteDetailScreen() {
   const [hasChanges, setHasChanges] = useState(false);
 
   useEffect(() => {
-    if (note) {
-      setTitle(note.title);
-      setContent(note.content);
-      setTags(note.tags.join(', '));
-      setChecklist(note.checklist);
-    }
+    if (note) { setTitle(note.title); setContent(note.content); setTags(note.tags.join(', ')); setChecklist(note.checklist); }
   }, [id]);
 
   const handleSave = async () => {
     if (!note) return;
-    await saveNote({
-      ...note,
-      title: title.trim(),
-      content: content.trim(),
-      tags: tags.split(',').map(t => t.trim()).filter(Boolean),
-      checklist,
-      updatedAt: new Date().toISOString(),
-    });
+    await saveNote({ ...note, title: title.trim(), content: content.trim(), tags: tags.split(',').map(t => t.trim()).filter(Boolean), checklist, updatedAt: new Date().toISOString() });
     setHasChanges(false);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
@@ -50,23 +37,9 @@ export default function NoteDetailScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
-  const toggleCheck = (itemId: string) => {
-    setChecklist(prev => prev.map(c => c.id === itemId ? { ...c, checked: !c.checked } : c));
-    setHasChanges(true);
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-  };
-
-  const addCheckItem = () => {
-    if (!newCheckItem.trim()) return;
-    setChecklist(prev => [...prev, { id: generateId(), text: newCheckItem.trim(), checked: false }]);
-    setNewCheckItem('');
-    setHasChanges(true);
-  };
-
-  const removeCheckItem = (itemId: string) => {
-    setChecklist(prev => prev.filter(c => c.id !== itemId));
-    setHasChanges(true);
-  };
+  const toggleCheck = (itemId: string) => { setChecklist(prev => prev.map(c => c.id === itemId ? { ...c, checked: !c.checked } : c)); setHasChanges(true); Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); };
+  const addCheckItem = () => { if (!newCheckItem.trim()) return; setChecklist(prev => [...prev, { id: generateId(), text: newCheckItem.trim(), checked: false }]); setNewCheckItem(''); setHasChanges(true); };
+  const removeCheckItem = (itemId: string) => { setChecklist(prev => prev.filter(c => c.id !== itemId)); setHasChanges(true); };
 
   if (!note) return (
     <View style={[styles.container, { paddingTop: Platform.OS === 'web' ? 67 : insets.top }]}>
@@ -91,59 +64,23 @@ export default function NoteDetailScreen() {
           )}
         </View>
       </View>
-
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <TextInput
-          style={styles.titleInput}
-          placeholder="Note title"
-          placeholderTextColor={Colors.textTertiary}
-          value={title}
-          onChangeText={v => { setTitle(v); setHasChanges(true); }}
-        />
-        <TextInput
-          style={styles.tagsInput}
-          placeholder="Tags (comma separated)"
-          placeholderTextColor={Colors.textTertiary}
-          value={tags}
-          onChangeText={v => { setTags(v); setHasChanges(true); }}
-        />
-        <TextInput
-          style={styles.contentInput}
-          placeholder="Start writing..."
-          placeholderTextColor={Colors.textTertiary}
-          value={content}
-          onChangeText={v => { setContent(v); setHasChanges(true); }}
-          multiline
-          textAlignVertical="top"
-        />
-
+        <TextInput style={styles.titleInput} placeholder="Note title" placeholderTextColor={Colors.textTertiary} value={title} onChangeText={v => { setTitle(v); setHasChanges(true); }} />
+        <TextInput style={styles.tagsInput} placeholder="Tags (comma separated)" placeholderTextColor={Colors.textTertiary} value={tags} onChangeText={v => { setTags(v); setHasChanges(true); }} />
+        <TextInput style={styles.contentInput} placeholder="Start writing..." placeholderTextColor={Colors.textTertiary} value={content} onChangeText={v => { setContent(v); setHasChanges(true); }} multiline textAlignVertical="top" />
         <View style={styles.checkSection}>
           <Text style={styles.checkSectionTitle}>Checklist</Text>
           {checklist.map(item => (
             <View key={item.id} style={styles.checkRow}>
               <Pressable onPress={() => toggleCheck(item.id)} style={styles.checkBox}>
-                <Ionicons
-                  name={item.checked ? 'checkbox' : 'square-outline'}
-                  size={22}
-                  color={item.checked ? Colors.primary : Colors.textTertiary}
-                />
+                <Ionicons name={item.checked ? 'checkbox' : 'square-outline'} size={22} color={item.checked ? Colors.primary : Colors.textTertiary} />
               </Pressable>
               <Text style={[styles.checkText, item.checked && styles.checkTextDone]}>{item.text}</Text>
-              <Pressable onPress={() => removeCheckItem(item.id)} hitSlop={8}>
-                <Ionicons name="close-circle" size={18} color={Colors.textTertiary} />
-              </Pressable>
+              <Pressable onPress={() => removeCheckItem(item.id)} hitSlop={8}><Ionicons name="close-circle" size={18} color={Colors.textTertiary} /></Pressable>
             </View>
           ))}
           <View style={styles.addCheckRow}>
-            <TextInput
-              style={styles.addCheckInput}
-              placeholder="Add item..."
-              placeholderTextColor={Colors.textTertiary}
-              value={newCheckItem}
-              onChangeText={setNewCheckItem}
-              onSubmitEditing={addCheckItem}
-              returnKeyType="done"
-            />
+            <TextInput style={styles.addCheckInput} placeholder="Add item..." placeholderTextColor={Colors.textTertiary} value={newCheckItem} onChangeText={setNewCheckItem} onSubmitEditing={addCheckItem} returnKeyType="done" />
             <Pressable onPress={addCheckItem} disabled={!newCheckItem.trim()}>
               <Ionicons name="add-circle" size={24} color={newCheckItem.trim() ? Colors.primary : Colors.textTertiary} />
             </Pressable>
@@ -158,7 +95,7 @@ export default function NoteDetailScreen() {
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.surfaceSecondary, alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   headerBtn: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },
   saveBtn: { backgroundColor: Colors.primary, borderRadius: 10, paddingHorizontal: 16, paddingVertical: 8 },
@@ -167,13 +104,13 @@ const styles = StyleSheet.create({
   titleInput: { fontSize: 24, fontFamily: 'Inter_700Bold', color: Colors.text, marginBottom: 8, paddingVertical: 4 },
   tagsInput: { fontSize: 14, fontFamily: 'Inter_400Regular', color: Colors.textSecondary, marginBottom: 16, paddingVertical: 4 },
   contentInput: { fontSize: 16, fontFamily: 'Inter_400Regular', color: Colors.text, lineHeight: 24, minHeight: 200 },
-  checkSection: { marginTop: 24, backgroundColor: Colors.surface, borderRadius: 16, padding: 16 },
+  checkSection: { marginTop: 24, backgroundColor: Colors.surface, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: Colors.border },
   checkSectionTitle: { fontSize: 15, fontFamily: 'Inter_600SemiBold', color: Colors.text, marginBottom: 12 },
   checkRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 8 },
   checkBox: { width: 24 },
   checkText: { flex: 1, fontSize: 15, fontFamily: 'Inter_400Regular', color: Colors.text },
   checkTextDone: { textDecorationLine: 'line-through', color: Colors.textTertiary },
-  addCheckRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.borderLight, marginTop: 8 },
+  addCheckRow: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingTop: 8, borderTopWidth: 1, borderTopColor: Colors.border, marginTop: 8 },
   addCheckInput: { flex: 1, fontSize: 15, fontFamily: 'Inter_400Regular', color: Colors.text, paddingVertical: 6 },
   errorText: { fontSize: 16, fontFamily: 'Inter_400Regular', color: Colors.textSecondary, textAlign: 'center', paddingTop: 100 },
 });
