@@ -2,11 +2,31 @@ import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Tabs } from "expo-router";
 import { NativeTabs, Icon, Label } from "expo-router/unstable-native-tabs";
 import { BlurView } from "expo-blur";
-import { Platform, StyleSheet, View } from "react-native";
+import { Platform, StyleSheet, View, Animated } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import React from "react";
+import React, { useRef, useEffect } from "react";
 import Colors from "@/constants/colors";
+
+// --- Animated Icon Component (Naya Addition) ---
+const AnimatedTabIcon = ({ name, color, size, focused }) => {
+  const scaleValue = useRef(new Animated.Value(focused ? 1.2 : 1)).current;
+
+  useEffect(() => {
+    Animated.spring(scaleValue, {
+      toValue: focused ? 1.2 : 1,
+      friction: 4, // Bounce control
+      tension: 40,
+      useNativeDriver: true,
+    }).start();
+  }, [focused]);
+
+  return (
+    <Animated.View style={{ transform: [{ scale: scaleValue }] }}>
+      <Ionicons name={name} size={size} color={color} />
+    </Animated.View>
+  );
+};
 
 function NativeTabLayout() {
   return (
@@ -44,45 +64,86 @@ function ClassicTabLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: Colors.primary,
-        tabBarInactiveTintColor: Colors.textTertiary,
-        tabBarLabelStyle: { fontFamily: 'Inter_500Medium', fontSize: 10 },
+        tabBarActiveTintColor: Colors.primary, 
+        tabBarInactiveTintColor: Colors.navTextInactive, 
+        tabBarLabelStyle: { 
+          fontFamily: 'Inter_500Medium', 
+          fontSize: 10,
+          marginBottom: Platform.OS === 'android' ? 5 : 0 
+        },
         tabBarStyle: {
           position: "absolute" as const,
-          backgroundColor: isIOS ? "transparent" : Colors.backgroundCard,
-          borderTopWidth: 0,
-          elevation: 0,
-          paddingBottom: isWeb ? 0 : safeAreaInsets.bottom,
-          ...(isWeb ? { height: 84 } : {}),
+          backgroundColor: isIOS ? "transparent" : Colors.backgroundCard, 
+          borderTopWidth: 1, 
+          borderTopColor: Colors.navBorder, 
+          elevation: 10, 
+          shadowColor: '#000',
+          shadowOffset: { width: 0, height: -2 },
+          shadowOpacity: 0.05,
+          shadowRadius: 10,
+          paddingBottom: isWeb ? 0 : safeAreaInsets.bottom > 0 ? safeAreaInsets.bottom : 10,
+          height: isWeb ? 84 : (60 + (safeAreaInsets.bottom > 0 ? safeAreaInsets.bottom : 10)),
         },
         tabBarBackground: () =>
           isIOS ? (
-            <BlurView intensity={80} tint="dark" style={StyleSheet.absoluteFill} />
-          ) : isWeb ? (
-            <View style={[StyleSheet.absoluteFill, { backgroundColor: Colors.backgroundCard, borderTopWidth: 1, borderTopColor: Colors.border }]} />
-          ) : null,
+            <BlurView intensity={90} tint="light" style={StyleSheet.absoluteFill} />
+          ) : (
+            <View style={[
+              StyleSheet.absoluteFill, 
+              { 
+                backgroundColor: Colors.backgroundCard, 
+                borderTopWidth: 1, 
+                borderTopColor: Colors.navBorder 
+              }
+            ]} />
+          ),
       }}
     >
-      <Tabs.Screen name="index" options={{
-        title: "Home",
-        tabBarIcon: ({ color, size }) => <Ionicons name="home" size={size} color={color} />,
-      }} />
-      <Tabs.Screen name="syllabus" options={{
-        title: "Syllabus",
-        tabBarIcon: ({ color, size }) => <Ionicons name="book" size={size} color={color} />,
-      }} />
-      <Tabs.Screen name="timer" options={{
-        title: "Timer",
-        tabBarIcon: ({ color, size }) => <Ionicons name="timer" size={size} color={color} />,
-      }} />
-      <Tabs.Screen name="cards" options={{
-        title: "Cards",
-        tabBarIcon: ({ color, size }) => <Ionicons name="copy" size={size} color={color} />,
-      }} />
-      <Tabs.Screen name="notes" options={{
-        title: "Notes",
-        tabBarIcon: ({ color, size }) => <Ionicons name="document-text" size={size} color={color} />,
-      }} />
+      <Tabs.Screen 
+        name="index" 
+        options={{
+          title: "Home",
+          tabBarIcon: ({ color, size, focused }) => (
+            <AnimatedTabIcon name={focused ? "home" : "home-outline"} color={color} size={size} focused={focused} />
+          ),
+        }} 
+      />
+      <Tabs.Screen 
+        name="syllabus" 
+        options={{
+          title: "Syllabus",
+          tabBarIcon: ({ color, size, focused }) => (
+            <AnimatedTabIcon name={focused ? "book" : "book-outline"} color={color} size={size} focused={focused} />
+          ),
+        }} 
+      />
+      <Tabs.Screen 
+        name="timer" 
+        options={{
+          title: "Timer",
+          tabBarIcon: ({ color, size, focused }) => (
+            <AnimatedTabIcon name={focused ? "timer" : "timer-outline"} color={color} size={size} focused={focused} />
+          ),
+        }} 
+      />
+      <Tabs.Screen 
+        name="cards" 
+        options={{
+          title: "Cards",
+          tabBarIcon: ({ color, size, focused }) => (
+            <AnimatedTabIcon name={focused ? "copy" : "copy-outline"} color={color} size={size} focused={focused} />
+          ),
+        }} 
+      />
+      <Tabs.Screen 
+        name="notes" 
+        options={{
+          title: "Notes",
+          tabBarIcon: ({ color, size, focused }) => (
+            <AnimatedTabIcon name={focused ? "document-text" : "document-text-outline"} color={color} size={size} focused={focused} />
+          ),
+        }} 
+      />
     </Tabs>
   );
 }

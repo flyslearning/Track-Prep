@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { StyleSheet, Text, View, ScrollView, Pressable, TextInput, Platform, Alert } from 'react-native';
+import { StyleSheet, Text, View, ScrollView, Pressable, Platform, Alert, Share, Switch, Linking } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
@@ -30,32 +30,64 @@ function SettingRow({ label, value, onIncrease, onDecrease }: { label: string; v
 export default function SettingsScreen() {
   const insets = useSafeAreaInsets();
   const { settings, saveSettings, refresh } = useApp();
+  
   const [studyDuration, setStudyDuration] = useState(settings.studyDuration);
   const [shortBreak, setShortBreak] = useState(settings.shortBreakDuration);
   const [longBreak, setLongBreak] = useState(settings.longBreakDuration);
   const [cycles, setCycles] = useState(settings.cyclesBeforeLongBreak);
   const [dailyGoal, setDailyGoal] = useState(settings.dailyGoalMinutes);
 
+  const [notifications, setNotifications] = useState(settings.notificationsEnabled ?? true);
+  const [soundEnabled, setSoundEnabled] = useState(settings.soundEnabled ?? true);
+  const [hapticsEnabled, setHapticsEnabled] = useState(settings.hapticsEnabled ?? true);
+
   const handleSave = async () => {
-    await saveSettings({
-      studyDuration, shortBreakDuration: shortBreak, longBreakDuration: longBreak,
-      cyclesBeforeLongBreak: cycles, dailyGoalMinutes: dailyGoal,
-    });
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    router.back();
+    try {
+      await saveSettings({
+        studyDuration, 
+        shortBreakDuration: shortBreak, 
+        longBreakDuration: longBreak,
+        cyclesBeforeLongBreak: cycles, 
+        dailyGoalMinutes: dailyGoal,
+        notificationsEnabled: notifications,
+        soundEnabled: soundEnabled,
+        hapticsEnabled: hapticsEnabled,
+      });
+      if (hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.back();
+    } catch (e) {
+      Alert.alert("Error", "Failed to save settings");
+    }
+  };
+
+  const handleFeedback = () => {
+    const email = 'support@flyslearning.com';
+    const subject = 'TrackPrep Feedback';
+    const body = 'Hello Team,\n\nI have some feedback regarding TrackPrep:';
+    Linking.openURL(`mailto:${email}?subject=${subject}&body=${body}`);
+  };
+
+  const handleShare = async () => {
+    try {
+      await Share.share({
+        message: `I'm using TrackPrep to ace my exams! My daily goal is ${dailyGoal} minutes. Join me on TrackPrep By Flys Learning!`,
+      });
+    } catch (error) {
+      console.log(error);
+    }
   };
 
   const handleClearData = () => {
     const doClear = async () => {
       await AsyncStorage.clear();
       await refresh();
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+      if (hapticsEnabled) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
       router.back();
     };
     if (Platform.OS === 'web') {
-      if (confirm('This will delete ALL your data. This action cannot be undone.')) doClear();
+      if (confirm('This will delete ALL your data?')) doClear();
     } else {
-      Alert.alert('Clear All Data', 'This will delete ALL your data. This cannot be undone.', [
+      Alert.alert('Clear All Data', 'This will delete EVERYTHING. This cannot be undone.', [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Clear Everything', style: 'destructive', onPress: doClear },
       ]);
@@ -63,18 +95,57 @@ export default function SettingsScreen() {
   };
 
   return (
-    <View style={[styles.container, { paddingTop: Platform.OS === 'web' ? 67 : insets.top }]}>
+    <View style={[styles.container, { paddingTop: Platform.OS === 'web' ? 20 : insets.top }]}>
+      {/* Header */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text} />
+          <Feather name="arrow-left" size={24} color={Colors.text} />
         </Pressable>
         <Text style={styles.headerTitle}>Settings</Text>
-        <View style={{ width: 40 }} />
+        <View style={{ width: 42 }} />
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <Animated.View entering={FadeInDown.delay(0).springify()}>
-          <Text style={styles.sectionTitle}>Timer Settings</Text>
+        
+        {/* General Preferences */}
+        <Animated.View entering={FadeInDown.delay(50).springify()}>
+          <Text style={styles.sectionTitle}>General Preferences</Text>
+          <View style={styles.card}>
+            <View style={styles.settingRow}>
+               <Text style={styles.settingLabel}>App Notifications</Text>
+               <Switch 
+                value={notifications} 
+                onValueChange={setNotifications}
+                trackColor={{ false: Colors.border, true: Colors.primary + '80' }}
+                thumbColor={notifications ? Colors.primary : '#f4f3f4'}
+               />
+            </View>
+            <View style={styles.divider} />
+            <View style={styles.settingRow}>
+               <Text style={styles.settingLabel}>Timer Sounds</Text>
+               <Switch 
+                value={soundEnabled} 
+                onValueChange={setSoundEnabled}
+                trackColor={{ false: Colors.border, true: Colors.primary + '80' }}
+                thumbColor={soundEnabled ? Colors.primary : '#f4f3f4'}
+               />
+            </View>
+            <View style={styles.divider} />
+            <View style={styles.settingRow}>
+               <Text style={styles.settingLabel}>Haptic Feedback</Text>
+               <Switch 
+                value={hapticsEnabled} 
+                onValueChange={setHapticsEnabled}
+                trackColor={{ false: Colors.border, true: Colors.primary + '80' }}
+                thumbColor={hapticsEnabled ? Colors.primary : '#f4f3f4'}
+               />
+            </View>
+          </View>
+        </Animated.View>
+
+        {/* Timer Configuration */}
+        <Animated.View entering={FadeInDown.delay(100).springify()}>
+          <Text style={styles.sectionTitle}>Timer Configuration</Text>
           <View style={styles.card}>
             <SettingRow label="Study Duration (min)" value={studyDuration} onIncrease={() => setStudyDuration(v => Math.min(120, v + 5))} onDecrease={() => setStudyDuration(v => Math.max(5, v - 5))} />
             <View style={styles.divider} />
@@ -86,35 +157,55 @@ export default function SettingsScreen() {
           </View>
         </Animated.View>
 
-        <Animated.View entering={FadeInDown.delay(100).springify()}>
+        {/* Daily Goal */}
+        <Animated.View entering={FadeInDown.delay(150).springify()}>
           <Text style={styles.sectionTitle}>Daily Goal</Text>
           <View style={styles.card}>
-            <SettingRow label="Daily Goal (min)" value={dailyGoal} onIncrease={() => setDailyGoal(v => Math.min(480, v + 15))} onDecrease={() => setDailyGoal(v => Math.max(15, v - 15))} />
+            <SettingRow label="Goal Minutes" value={dailyGoal} onIncrease={() => setDailyGoal(v => Math.min(480, v + 15))} onDecrease={() => setDailyGoal(v => Math.max(15, v - 15))} />
           </View>
         </Animated.View>
 
+        {/* Support Section */}
         <Animated.View entering={FadeInDown.delay(200).springify()}>
-          <Pressable onPress={handleSave} style={{ borderRadius: 16, overflow: 'hidden', marginTop: 8 }}>
-            <LinearGradient colors={[Colors.gradient1, Colors.gradient2]} style={styles.saveBtn} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
-              <Ionicons name="checkmark" size={20} color="#fff" />
-              <Text style={styles.saveBtnText}>Save Settings</Text>
+          <Text style={styles.sectionTitle}>Support & Community</Text>
+          <View style={styles.card}>
+            <Pressable onPress={handleShare} style={styles.settingRow}>
+               <Text style={styles.settingLabel}>Invite Friends</Text>
+               <Ionicons name="share-outline" size={20} color={Colors.textTertiary} />
+            </Pressable>
+            <View style={styles.divider} />
+            <Pressable onPress={handleFeedback} style={styles.settingRow}>
+               <Text style={styles.settingLabel}>Contact Support</Text>
+               <Ionicons name="mail-outline" size={20} color={Colors.textTertiary} />
+            </Pressable>
+          </View>
+        </Animated.View>
+
+        {/* Save Button */}
+        <Animated.View entering={FadeInDown.delay(250).springify()}>
+          <Pressable onPress={handleSave} style={styles.applyBtnContainer}>
+            <LinearGradient colors={[Colors.primary, '#6C5CE7']} style={styles.saveBtn} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }}>
+              <Ionicons name="checkmark-circle" size={20} color="#fff" />
+              <Text style={styles.saveBtnText}>Apply Settings</Text>
             </LinearGradient>
           </Pressable>
         </Animated.View>
 
+        {/* Danger Zone */}
         <Animated.View entering={FadeInDown.delay(300).springify()}>
-          <Text style={styles.sectionTitle}>Data</Text>
+          <Text style={styles.sectionTitle}>Danger Zone</Text>
           <Pressable onPress={handleClearData} style={({ pressed }) => [styles.dangerBtn, pressed && { opacity: 0.7 }]}>
             <Ionicons name="trash-outline" size={20} color={Colors.danger} />
-            <Text style={styles.dangerBtnText}>Clear All Data</Text>
+            <Text style={styles.dangerBtnText}>Reset All App Data</Text>
           </Pressable>
         </Animated.View>
 
-        <Animated.View entering={FadeInDown.delay(400).springify()} style={styles.aboutSection}>
-          <Text style={styles.aboutTitle}>TrackPrep</Text>
-          <Text style={styles.aboutText}>Study Planner, Pomodoro & Syllabus Tracker</Text>
-          <Text style={styles.aboutVersion}>v1.0.0</Text>
-        </Animated.View>
+        {/* --- BRANDING FOOTER (अन्दर आ गया) --- */}
+        <View style={styles.brandingFooter}>
+            <View style={styles.brandingLine} />
+            <Text style={styles.brandingMain}>TrackPrep</Text>
+            <Text style={styles.brandingSub}>BY FLYS LEARNING</Text>
+        </View>
 
         <View style={{ height: 40 }} />
       </ScrollView>
@@ -124,24 +215,27 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { flex: 1, fontSize: 20, fontFamily: 'Inter_700Bold', color: Colors.text, textAlign: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, justifyContent: 'space-between' },
+  backBtn: { width: 42, height: 42, borderRadius: 12, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border },
+  headerTitle: { fontSize: 18, fontFamily: 'Inter_700Bold', color: Colors.text },
   scrollContent: { paddingHorizontal: 20 },
-  sectionTitle: { fontSize: 14, fontFamily: 'Inter_600SemiBold', color: Colors.textSecondary, textTransform: 'uppercase' as const, letterSpacing: 1, marginBottom: 10, marginTop: 24 },
-  card: { backgroundColor: Colors.surface, borderRadius: 18, padding: 4, borderWidth: 1, borderColor: Colors.border },
+  sectionTitle: { fontSize: 12, fontFamily: 'Inter_700Bold', color: Colors.textTertiary, textTransform: 'uppercase', letterSpacing: 1.2, marginBottom: 10, marginTop: 25, marginLeft: 4 },
+  card: { backgroundColor: Colors.surface, borderRadius: 20, padding: 4, borderWidth: 1, borderColor: Colors.border, overflow: 'hidden' },
   settingRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14 },
-  settingLabel: { fontSize: 15, fontFamily: 'Inter_500Medium', color: Colors.text, flex: 1 },
+  settingLabel: { fontSize: 15, fontFamily: 'Inter_600SemiBold', color: Colors.text, flex: 1 },
   settingControls: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  stepBtn: { width: 34, height: 34, borderRadius: 10, backgroundColor: Colors.surfaceTertiary, alignItems: 'center', justifyContent: 'center' },
-  settingValue: { fontSize: 18, fontFamily: 'Inter_700Bold', color: Colors.primary, minWidth: 36, textAlign: 'center' },
+  stepBtn: { width: 36, height: 36, borderRadius: 10, backgroundColor: Colors.surfaceTertiary, alignItems: 'center', justifyContent: 'center' },
+  settingValue: { fontSize: 17, fontFamily: 'Inter_700Bold', color: Colors.primary, minWidth: 35, textAlign: 'center' },
   divider: { height: 1, backgroundColor: Colors.border, marginHorizontal: 16 },
-  saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, paddingVertical: 16, borderRadius: 16 },
+  applyBtnContainer: { borderRadius: 16, overflow: 'hidden', marginTop: 20 },
+  saveBtn: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 16 },
   saveBtnText: { fontSize: 16, fontFamily: 'Inter_700Bold', color: '#fff' },
-  dangerBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.dangerLight, borderRadius: 16, padding: 16, borderWidth: 1, borderColor: Colors.danger + '30' },
+  dangerBtn: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: Colors.danger + '10', borderRadius: 18, padding: 16, borderWidth: 1, borderColor: Colors.danger + '20' },
   dangerBtnText: { fontSize: 15, fontFamily: 'Inter_600SemiBold', color: Colors.danger },
-  aboutSection: { alignItems: 'center', marginTop: 40 },
-  aboutTitle: { fontSize: 20, fontFamily: 'Inter_700Bold', color: Colors.text },
-  aboutText: { fontSize: 13, fontFamily: 'Inter_400Regular', color: Colors.textSecondary, marginTop: 4 },
-  aboutVersion: { fontSize: 12, fontFamily: 'Inter_400Regular', color: Colors.textTertiary, marginTop: 4 },
+  
+  // Branding Footer Styles
+  brandingFooter: { marginTop: 40, alignItems: 'center', paddingVertical: 20 },
+  brandingLine: { width: 40, height: 3, backgroundColor: Colors.primary, borderRadius: 10, marginBottom: 10, opacity: 0.5 },
+  brandingMain: { fontSize: 18, fontFamily: 'Inter_900Black', color: Colors.text, letterSpacing: 1 },
+  brandingSub: { fontSize: 10, fontFamily: 'Inter_700Bold', color: Colors.textTertiary, letterSpacing: 3, marginTop: 4, textTransform: 'uppercase' },
 });

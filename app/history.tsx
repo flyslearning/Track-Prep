@@ -1,18 +1,34 @@
 import React, { useMemo } from 'react';
-import { StyleSheet, Text, View, ScrollView, Pressable, Platform } from 'react-native';
+import { StyleSheet, Text, View, ScrollView, Pressable, Platform, Dimensions, Share } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons, Feather } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import Animated, { FadeInDown } from 'react-native-reanimated';
+import Animated, { FadeInDown, FadeInUp, ZoomIn, FadeInRight } from 'react-native-reanimated';
+import * as Haptics from 'expo-haptics';
 import Colors from '@/constants/colors';
 import { useApp } from '@/lib/context';
-import { formatMinutes, formatSessionTime } from '@/lib/helpers';
+import { formatMinutes, formatSessionTime, getWeekDates, getDayLabel } from '@/lib/helpers';
+
+const { width } = Dimensions.get('window');
 
 export default function HistoryScreen() {
   const insets = useSafeAreaInsets();
   const { sessions, streaks } = useApp();
 
+  // 1. Share content with Branding
+  const onShare = async () => {
+    try {
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      await Share.share({
+        message: `Check out my Study Insights on TrackPrep! 🚀 \nProductivity Score: ${totalStats.score}% \nTotal Focus: ${formatMinutes(totalStats.totalMinutes)} \n\nTrackPrep By Flys Learning`,
+      });
+    } catch (error: any) {
+      console.log(error.message);
+    }
+  };
+
+  // 2. Data Logic
   const groupedSessions = useMemo(() => {
     const study = sessions.filter(s => s.sessionType === 'study');
     const sorted = [...study].sort((a, b) => b.startTime.localeCompare(a.startTime));
@@ -25,89 +41,130 @@ export default function HistoryScreen() {
     return Object.entries(groups).sort(([a], [b]) => b.localeCompare(a));
   }, [sessions]);
 
+  const weeklyTrend = useMemo(() => {
+    const dates = getWeekDates();
+    return dates.map(date => {
+      const dayData = streaks.find(s => s.date === date);
+      return {
+        label: getDayLabel(date),
+        mins: dayData ? dayData.minutesStudied : 0,
+        isToday: date === new Date().toISOString().split('T')[0]
+      };
+    });
+  }, [streaks]);
+
   const totalStats = useMemo(() => {
     const study = sessions.filter(s => s.sessionType === 'study');
     const totalMinutes = study.reduce((sum, s) => sum + s.durationMinutes, 0);
-    const totalSessions = study.length;
     const bestDay = streaks.reduce((best, s) => Math.max(best, s.minutesStudied), 0);
-    return { totalMinutes, totalSessions, bestDay };
+    const score = Math.min(100, Math.round((totalMinutes / (study.length * 40 || 200)) * 100) || 0); 
+    return { totalMinutes, totalSessions: study.length, bestDay, score };
   }, [sessions, streaks]);
 
   const formatGroupDate = (dateStr: string) => {
     const d = new Date(dateStr + 'T00:00:00');
     const today = new Date().toISOString().split('T')[0];
-    const yesterday = new Date(Date.now() - 86400000).toISOString().split('T')[0];
-    if (dateStr === today) return 'Today';
-    if (dateStr === yesterday) return 'Yesterday';
-    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    return dateStr === today ? 'Today' : d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
   };
 
   return (
-    <View style={[styles.container, { paddingTop: Platform.OS === 'web' ? 67 : insets.top }]}>
+    <View style={[styles.container, { paddingTop: insets.top }]}>
+      {/* Header Section */}
       <View style={styles.header}>
         <Pressable onPress={() => router.back()} style={styles.backBtn}>
-          <Ionicons name="arrow-back" size={24} color={Colors.text} />
+          <Feather name="arrow-left" size={22} color={Colors.text} />
         </Pressable>
-        <Text style={styles.headerTitle}>Session History</Text>
-        <View style={{ width: 40 }} />
+        <Text style={styles.headerTitle}>Study Insights</Text>
+        <Pressable onPress={onShare} style={styles.shareBtn}>
+          <Feather name="share-2" size={20} color="white" />
+        </Pressable>
       </View>
 
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <Animated.View entering={FadeInDown.delay(0).springify()} style={styles.summaryRow}>
-          <View style={styles.summaryItem}>
-            <LinearGradient colors={[Colors.gradient1 + '25', Colors.gradient1 + '08']} style={styles.summaryIconBg}>
-              <Ionicons name="time" size={20} color={Colors.primary} />
-            </LinearGradient>
-            <Text style={styles.summaryValue}>{formatMinutes(totalStats.totalMinutes)}</Text>
-            <Text style={styles.summaryLabel}>Total</Text>
+        
+        {/* Productivity Score Highlight */}
+        <Animated.View entering={ZoomIn.duration(600)} style={styles.scoreCard}>
+          <LinearGradient colors={[Colors.primary, '#6C5CE7']} style={styles.scoreGradient} start={{x:0, y:0}} end={{x:1, y:1}}>
+             <View>
+                <Text style={styles.scoreLabel}>Productivity Score</Text>
+                <View style={styles.scoreRow}>
+                    <Text style={styles.scoreValue}>{totalStats.score}%</Text>
+                    <View style={styles.scoreBadge}><Text style={styles.scoreBadgeText}>Elite</Text></View>
+                </View>
+             </View>
+             <MaterialCommunityIcons name="lightning-bolt" size={50} color="rgba(255,255,255,0.3)" />
+          </LinearGradient>
+        </Animated.View>
+
+        {/* Weekly Trend Card */}
+        <Animated.View entering={FadeInUp.delay(100)} style={styles.trendCard}>
+          <View style={styles.trendHeader}>
+            <Text style={styles.cardTitle}>Activity Trend</Text>
+            <View style={styles.todayIndicator}><View style={styles.dot} /><Text style={styles.dotText}>Today</Text></View>
           </View>
-          <View style={styles.summaryItem}>
-            <LinearGradient colors={[Colors.success + '25', Colors.success + '08']} style={styles.summaryIconBg}>
-              <Ionicons name="flash" size={20} color={Colors.success} />
-            </LinearGradient>
-            <Text style={styles.summaryValue}>{totalStats.totalSessions}</Text>
-            <Text style={styles.summaryLabel}>Sessions</Text>
-          </View>
-          <View style={styles.summaryItem}>
-            <LinearGradient colors={[Colors.accent + '25', Colors.accent + '08']} style={styles.summaryIconBg}>
-              <Ionicons name="trophy" size={20} color={Colors.accent} />
-            </LinearGradient>
-            <Text style={styles.summaryValue}>{formatMinutes(totalStats.bestDay)}</Text>
-            <Text style={styles.summaryLabel}>Best Day</Text>
+          <View style={styles.barChart}>
+            {weeklyTrend.map((day, i) => (
+              <View key={i} style={styles.barWrapper}>
+                <View style={styles.barTrack}>
+                  <LinearGradient 
+                    colors={day.isToday ? [Colors.primary, '#A29BFE'] : [Colors.surfaceTertiary, Colors.surfaceTertiary]} 
+                    style={[styles.barFill, { height: `${Math.max(12, (day.mins / (totalStats.bestDay || 60)) * 100)}%` }]} 
+                  />
+                </View>
+                <Text style={[styles.barLabel, day.isToday && { color: Colors.primary, fontWeight: '800' }]}>{day.label}</Text>
+              </View>
+            ))}
           </View>
         </Animated.View>
 
+        {/* Stats Grid */}
+        <View style={styles.statsGrid}>
+          {[
+            { label: 'Sessions', val: totalStats.totalSessions, icon: 'target' },
+            { label: 'Total Time', val: formatMinutes(totalStats.totalMinutes), icon: 'clock' },
+            { label: 'Best Day', val: formatMinutes(totalStats.bestDay), icon: 'award' }
+          ].map((item, idx) => (
+            <Animated.View key={idx} entering={FadeInDown.delay(200 + idx * 100)} style={styles.statBox}>
+              <View style={styles.statIconWrapper}><Feather name={item.icon as any} size={14} color={Colors.primary} /></View>
+              <Text style={styles.statVal}>{item.val}</Text>
+              <Text style={styles.statLab}>{item.label}</Text>
+            </Animated.View>
+          ))}
+        </View>
+
+        {/* History List */}
+        <Text style={styles.sectionTitle}>Session History</Text>
         {groupedSessions.length === 0 ? (
-          <View style={styles.empty}>
-            <View style={styles.emptyIcon}><Ionicons name="time-outline" size={40} color={Colors.textTertiary} /></View>
-            <Text style={styles.emptyTitle}>No sessions yet</Text>
-            <Text style={styles.emptyText}>Start a focus session to see your history here</Text>
-          </View>
+          <View style={styles.empty}><Text style={styles.emptyText}>No study records yet.</Text></View>
         ) : (
-          groupedSessions.map(([date, sessionsGroup], gi) => {
-            const dayTotal = sessionsGroup.reduce((sum, s) => sum + s.durationMinutes, 0);
-            return (
-              <Animated.View key={date} entering={FadeInDown.delay(100 + gi * 60).springify()}>
-                <View style={styles.dayHeader}>
-                  <Text style={styles.dayDate}>{formatGroupDate(date)}</Text>
-                  <Text style={styles.dayTotal}>{formatMinutes(dayTotal)}</Text>
-                </View>
-                {sessionsGroup.map((s, si) => (
-                  <View key={s.id} style={[styles.sessionRow, si === sessionsGroup.length - 1 && { borderBottomWidth: 0 }]}>
-                    <View style={styles.sessionTimeline}>
-                      <View style={[styles.sessionDot, { backgroundColor: Colors.primary }]} />
-                      {si < sessionsGroup.length - 1 && <View style={styles.sessionLine} />}
+          groupedSessions.map(([date, sessionsGroup], gi) => (
+            <View key={date} style={styles.dayGroup}>
+              <View style={styles.dayHeader}>
+                <Text style={styles.dayDate}>{formatGroupDate(date)}</Text>
+                <Text style={styles.dayTotal}>{formatMinutes(sessionsGroup.reduce((a, b) => a + b.durationMinutes, 0))}</Text>
+              </View>
+
+              {sessionsGroup.map((s, si) => (
+                <Animated.View key={s.id} entering={FadeInRight.delay(si * 50)} style={styles.sessionCard}>
+                    <View style={[styles.sessionAccent, { backgroundColor: si % 2 === 0 ? Colors.primary : Colors.secondary }]} />
+                    <View style={styles.sessionInfo}>
+                        <Text style={styles.sessionTitleText}>Deep Focus Study</Text>
+                        <Text style={styles.sessionSubText}>{formatSessionTime(s.startTime)} • {s.durationMinutes}m duration</Text>
                     </View>
-                    <View style={styles.sessionContent}>
-                      <Text style={styles.sessionDuration}>{formatMinutes(s.durationMinutes)} study session</Text>
-                      <Text style={styles.sessionTime}>{formatSessionTime(s.startTime)}</Text>
-                    </View>
-                  </View>
-                ))}
-              </Animated.View>
-            );
-          })
+                    <View style={styles.checkCircle}><Ionicons name="checkmark-done" size={16} color={Colors.success} /></View>
+                </Animated.View>
+              ))}
+            </View>
+          ))
         )}
+
+        {/* BRANDING FOOTER */}
+        <View style={styles.brandingFooter}>
+            <View style={styles.brandingLine} />
+            <Text style={styles.brandingMain}>TrackPrep</Text>
+            <Text style={styles.brandingSub}>BY FLYS LEARNING</Text>
+        </View>
+
         <View style={{ height: 40 }} />
       </ScrollView>
     </View>
@@ -116,27 +173,60 @@ export default function HistoryScreen() {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12, gap: 12 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
-  headerTitle: { flex: 1, fontSize: 20, fontFamily: 'Inter_700Bold', color: Colors.text, textAlign: 'center' },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 15, justifyContent: 'space-between' },
+  backBtn: { width: 42, height: 42, borderRadius: 12, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: Colors.border },
+  shareBtn: { width: 42, height: 42, borderRadius: 12, backgroundColor: Colors.primary, alignItems: 'center', justifyContent: 'center', elevation: 4, shadowColor: Colors.primary, shadowOpacity: 0.3 },
+  headerTitle: { fontSize: 18, fontFamily: 'Inter_700Bold', color: Colors.text },
   scrollContent: { paddingHorizontal: 20 },
-  summaryRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, marginBottom: 28 },
-  summaryItem: { flex: 1, alignItems: 'center', backgroundColor: Colors.surface, borderRadius: 18, paddingVertical: 18, borderWidth: 1, borderColor: Colors.border },
-  summaryIconBg: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  summaryValue: { fontSize: 18, fontFamily: 'Inter_700Bold', color: Colors.text },
-  summaryLabel: { fontSize: 11, fontFamily: 'Inter_400Regular', color: Colors.textTertiary, marginTop: 2 },
-  empty: { alignItems: 'center', justifyContent: 'center', paddingTop: 80, gap: 8 },
-  emptyIcon: { width: 72, height: 72, borderRadius: 36, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  emptyTitle: { fontSize: 20, fontFamily: 'Inter_700Bold', color: Colors.text },
-  emptyText: { fontSize: 14, fontFamily: 'Inter_400Regular', color: Colors.textSecondary, textAlign: 'center' },
-  dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, marginTop: 8 },
-  dayDate: { fontSize: 16, fontFamily: 'Inter_700Bold', color: Colors.text },
-  dayTotal: { fontSize: 13, fontFamily: 'Inter_600SemiBold', color: Colors.primary },
-  sessionRow: { flexDirection: 'row', paddingBottom: 12, marginBottom: 4 },
-  sessionTimeline: { alignItems: 'center', width: 20, marginRight: 12 },
-  sessionDot: { width: 10, height: 10, borderRadius: 5, marginTop: 4 },
-  sessionLine: { width: 2, flex: 1, backgroundColor: Colors.border, marginTop: 4 },
-  sessionContent: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: Colors.surface, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 14, borderWidth: 1, borderColor: Colors.border },
-  sessionDuration: { fontSize: 14, fontFamily: 'Inter_600SemiBold', color: Colors.text },
-  sessionTime: { fontSize: 12, fontFamily: 'Inter_400Regular', color: Colors.textTertiary },
+
+  // Score Card
+  scoreCard: { borderRadius: 24, overflow: 'hidden', marginBottom: 20, elevation: 5, shadowColor: Colors.primary, shadowOpacity: 0.2 },
+  scoreGradient: { padding: 25, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  scoreLabel: { color: 'rgba(255,255,255,0.7)', fontSize: 12, fontFamily: 'Inter_600SemiBold', textTransform: 'uppercase' },
+  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 },
+  scoreValue: { color: 'white', fontSize: 36, fontFamily: 'Inter_800ExtraBold' },
+  scoreBadge: { backgroundColor: 'rgba(255,255,255,0.2)', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6 },
+  scoreBadgeText: { color: 'white', fontSize: 10, fontWeight: '700' },
+
+  // Trend Chart
+  trendCard: { backgroundColor: Colors.surface, borderRadius: 24, padding: 20, marginBottom: 20, borderWidth: 1, borderColor: Colors.border },
+  trendHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 20 },
+  cardTitle: { fontSize: 15, fontFamily: 'Inter_700Bold', color: Colors.text },
+  todayIndicator: { flexDirection: 'row', alignItems: 'center', gap: 5 },
+  dot: { width: 6, height: 6, borderRadius: 3, backgroundColor: Colors.primary },
+  dotText: { fontSize: 10, color: Colors.textTertiary, fontFamily: 'Inter_600SemiBold' },
+  barChart: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', height: 100 },
+  barWrapper: { alignItems: 'center', flex: 1 },
+  barTrack: { width: 10, height: 80, backgroundColor: Colors.surfaceTertiary + '50', borderRadius: 10, justifyContent: 'flex-end', overflow: 'hidden' },
+  barFill: { width: '100%', borderRadius: 10 },
+  barLabel: { fontSize: 10, color: Colors.textTertiary, marginTop: 10, fontFamily: 'Inter_600SemiBold' },
+
+  // Stats Grid
+  statsGrid: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 30 },
+  statBox: { width: (width - 60) / 3, paddingVertical: 18, backgroundColor: Colors.surface, borderRadius: 20, alignItems: 'center', borderWidth: 1, borderColor: Colors.border },
+  statIconWrapper: { width: 24, height: 24, borderRadius: 8, backgroundColor: Colors.primary + '15', alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
+  statVal: { fontSize: 15, fontFamily: 'Inter_700Bold', color: Colors.text },
+  statLab: { fontSize: 10, color: Colors.textTertiary, marginTop: 2 },
+
+  // Timeline
+  sectionTitle: { fontSize: 18, fontFamily: 'Inter_700Bold', color: Colors.text, marginBottom: 15 },
+  dayGroup: { marginBottom: 20 },
+  dayHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, paddingHorizontal: 5 },
+  dayDate: { fontSize: 14, fontFamily: 'Inter_600SemiBold', color: Colors.textSecondary },
+  dayTotal: { fontSize: 12, color: Colors.primary, fontFamily: 'Inter_700Bold' },
+  sessionCard: { flexDirection: 'row', alignItems: 'center', backgroundColor: Colors.surface, marginBottom: 10, borderRadius: 18, padding: 12, borderWidth: 1, borderColor: Colors.border },
+  sessionAccent: { width: 4, height: 30, borderRadius: 10 },
+  sessionInfo: { flex: 1, marginLeft: 15 },
+  sessionTitleText: { fontSize: 14, fontFamily: 'Inter_600SemiBold', color: Colors.text },
+  sessionSubText: { fontSize: 12, color: Colors.textTertiary, marginTop: 2 },
+  checkCircle: { width: 24, height: 24, borderRadius: 12, backgroundColor: Colors.success + '15', alignItems: 'center', justifyContent: 'center' },
+
+  // Branding Footer
+  brandingFooter: { marginTop: 20, alignItems: 'center', paddingVertical: 20 },
+  brandingLine: { width: 40, height: 3, backgroundColor: Colors.primary, borderRadius: 10, marginBottom: 10 },
+  brandingMain: { fontSize: 18, fontFamily: 'Inter_900Black', color: Colors.text, letterSpacing: 1 },
+  brandingSub: { fontSize: 10, fontFamily: 'Inter_700Bold', color: Colors.textTertiary, letterSpacing: 3, marginTop: 4, textTransform: 'uppercase' },
+
+  empty: { padding: 40, alignItems: 'center' },
+  emptyText: { color: Colors.textTertiary, fontSize: 14 }
 });

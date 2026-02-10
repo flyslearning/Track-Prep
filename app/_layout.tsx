@@ -2,8 +2,10 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { Stack } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import React, { useEffect } from "react";
+import { Platform } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
+import * as Notifications from "expo-notifications"; // Added for Timer
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { queryClient } from "@/lib/query-client";
 import { AppProvider } from "@/lib/context";
@@ -35,7 +37,33 @@ export default function RootLayout() {
   });
 
   useEffect(() => {
-    if (fontsLoaded) SplashScreen.hideAsync();
+    async function prepareApp() {
+      if (fontsLoaded) {
+        // --- Timer & Notification Setup ---
+        if (Platform.OS !== 'web') {
+          // 1. Android Channel Setup (Required for Android 8.0+)
+          await Notifications.setNotificationChannelAsync('default', {
+            name: 'default',
+            importance: Notifications.AndroidImportance.MAX,
+            vibrationPattern: [0, 250, 250, 250],
+            lightColor: '#FF231F7C',
+          });
+
+          // 2. Request Permissions (Required for iOS & Android 13+)
+          const { status: existingStatus } = await Notifications.getPermissionsAsync();
+          let finalStatus = existingStatus;
+          if (existingStatus !== 'granted') {
+            const { status } = await Notifications.requestPermissionsAsync();
+            finalStatus = status;
+          }
+        }
+
+        // Hide splash screen once fonts and permissions are handled
+        await SplashScreen.hideAsync();
+      }
+    }
+
+    prepareApp();
   }, [fontsLoaded]);
 
   if (!fontsLoaded) return null;
@@ -43,7 +71,8 @@ export default function RootLayout() {
   return (
     <ErrorBoundary>
       <QueryClientProvider client={queryClient}>
-        <GestureHandlerRootView>
+        {/* Added style flex:1 to ensure the app fills the screen */}
+        <GestureHandlerRootView style={{ flex: 1 }}>
           <KeyboardProvider>
             <AppProvider>
               <RootLayoutNav />

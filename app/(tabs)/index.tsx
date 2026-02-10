@@ -6,8 +6,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import Animated, {
   FadeInDown, FadeInRight, FadeInUp,
-  useAnimatedStyle, useSharedValue, withTiming, withDelay, withSpring,
-  interpolate, Easing,
+  useAnimatedStyle, useSharedValue, withTiming, withDelay, Easing,
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import Colors from '@/constants/colors';
@@ -18,51 +17,44 @@ import { Storage } from '@/lib/storage';
 const { width: SCREEN_W } = Dimensions.get('window');
 const RING_SIZE = 160;
 const RING_STROKE = 10;
-const RING_RADIUS = (RING_SIZE - RING_STROKE) / 2;
-const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
+/* =============================================================================
+   SUB-COMPONENT: PROGRESS RING
+   ============================================================================= */
 function AnimatedGoalRing({ progress, minutesToday, goalMinutes }: { progress: number; minutesToday: number; goalMinutes: number }) {
   const animatedProgress = useSharedValue(0);
-
   useEffect(() => {
     animatedProgress.value = withDelay(400, withTiming(Math.min(progress, 1), { duration: 1200, easing: Easing.out(Easing.cubic) }));
   }, [progress]);
-
-  const circleStyle = useAnimatedStyle(() => ({
-    strokeDashoffset: RING_CIRCUMFERENCE * (1 - animatedProgress.value),
-  }));
 
   const glowOpacity = useSharedValue(0);
   useEffect(() => {
     glowOpacity.value = withDelay(600, withTiming(progress >= 1 ? 1 : 0.5, { duration: 800 }));
   }, [progress]);
 
-  const glowStyle = useAnimatedStyle(() => ({
-    opacity: glowOpacity.value,
-  }));
-
   return (
     <Animated.View entering={FadeInDown.delay(200).springify()} style={styles.ringContainer}>
-      <Animated.View style={[styles.ringGlow, glowStyle]} />
+      <Animated.View style={[styles.ringGlow, { opacity: glowOpacity.value }]} />
       <View style={styles.ringWrap}>
         <View style={styles.svgContainer}>
           <View style={styles.ringBg} />
-          <Animated.View style={[styles.ringProgress, circleStyle]}>
-            <LinearGradient colors={[Colors.gradient1, Colors.gradient2, Colors.gradient3]} style={styles.ringGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-              <View style={styles.ringInner} />
-            </LinearGradient>
-          </Animated.View>
+          <View style={styles.ringProgressOverlay}>
+             <View style={[styles.ringProgressInner, { transform: [{ rotate: '-90deg' }] }]} />
+          </View>
         </View>
         <View style={styles.ringCenter}>
           <Text style={styles.ringPercent}>{Math.min(Math.round(progress * 100), 100)}%</Text>
           <Text style={styles.ringLabel}>{formatMinutes(minutesToday)}</Text>
-          <Text style={styles.ringGoal}>of {formatMinutes(goalMinutes)}</Text>
+          <Text style={styles.ringGoal}>Target: {formatMinutes(goalMinutes)}</Text>
         </View>
       </View>
     </Animated.View>
   );
 }
 
+/* =============================================================================
+   SUB-COMPONENT: QUICK ACTION & PILLS
+   ============================================================================= */
 function QuickActionButton({ icon, label, color, onPress, delay }: { icon: string; label: string; color: string; onPress: () => void; delay: number }) {
   return (
     <Animated.View entering={FadeInUp.delay(delay).springify()}>
@@ -70,7 +62,7 @@ function QuickActionButton({ icon, label, color, onPress, delay }: { icon: strin
         onPress={() => { Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light); onPress(); }}
         style={({ pressed }) => [styles.quickAction, pressed && { transform: [{ scale: 0.93 }], opacity: 0.8 }]}
       >
-        <LinearGradient colors={[color + '30', color + '10']} style={styles.quickActionGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
+        <LinearGradient colors={[color + '30', color + '10']} style={styles.quickActionGradient}>
           <Ionicons name={icon as any} size={22} color={color} />
         </LinearGradient>
         <Text style={styles.quickActionLabel}>{label}</Text>
@@ -81,8 +73,8 @@ function QuickActionButton({ icon, label, color, onPress, delay }: { icon: strin
 
 function StatPill({ icon, value, label, color, delay }: { icon: string; value: string; label: string; color: string; delay: number }) {
   return (
-    <Animated.View entering={FadeInRight.delay(delay).springify()} style={[styles.statPill, { borderColor: color + '30' }]}>
-      <View style={[styles.statPillIcon, { backgroundColor: color + '20' }]}>
+    <Animated.View entering={FadeInRight.delay(delay).springify()} style={[styles.statPill, { borderColor: color + '20' }]}>
+      <View style={[styles.statPillIcon, { backgroundColor: color + '15' }]}>
         <Ionicons name={icon as any} size={16} color={color} />
       </View>
       <View>
@@ -93,274 +85,395 @@ function StatPill({ icon, value, label, color, delay }: { icon: string; value: s
   );
 }
 
-function WeekChart({ streaks }: { streaks: { date: string; minutesStudied: number }[] }) {
-  const weekDates = getWeekDates();
-  const maxMins = Math.max(30, ...weekDates.map(d => streaks.find(s => s.date === d)?.minutesStudied || 0));
-
-  return (
-    <View style={styles.weekChart}>
-      {weekDates.map((date, i) => {
-        const mins = streaks.find(s => s.date === date)?.minutesStudied || 0;
-        const height = Math.max(6, (mins / maxMins) * 70);
-        const isToday = date === getTodayStr();
-        return (
-          <View key={date} style={styles.weekDay}>
-            <View style={styles.barContainer}>
-              <Animated.View entering={FadeInDown.delay(600 + 80 * i).springify()}>
-                {isToday ? (
-                  <LinearGradient colors={[Colors.gradient1, Colors.gradient2]} style={[styles.bar, { height }]} start={{ x: 0, y: 0 }} end={{ x: 0, y: 1 }} />
-                ) : (
-                  <View style={[styles.bar, { height, backgroundColor: Colors.surfaceTertiary }]} />
-                )}
-              </Animated.View>
-            </View>
-            <Text style={[styles.dayLabel, isToday && styles.dayLabelActive]}>
-              {getDayLabel(date)}
-            </Text>
-            {mins > 0 && <Text style={[styles.dayMins, isToday && { color: Colors.primary }]}>{mins}m</Text>}
-          </View>
-        );
-      })}
-    </View>
-  );
-}
-
+/* =============================================================================
+   MAIN SCREEN
+   ============================================================================= */
 export default function HomeScreen() {
   const insets = useSafeAreaInsets();
-  const { syllabi, topics, sessions, flashcards, notes, decks, streaks, currentStreak, settings } = useApp();
+  const { syllabi, topics, sessions, flashcards, notes, streaks, currentStreak, settings } = useApp();
   const quote = getDailyQuote();
 
-  const todayStats = useMemo(() => {
+  // Optimized Data Selectors
+  const dashData = useMemo(() => {
     const today = getTodayStr();
     const todaySessions = sessions.filter(s => s.startTime.startsWith(today) && s.sessionType === 'study');
     const minutesToday = todaySessions.reduce((sum, s) => sum + s.durationMinutes, 0);
-    const dueCards = Storage.getDueFlashcards(flashcards).length;
+    const dueCards = Storage.getDueFlashcards(flashcards).slice(0, 5); // Just first 5 for preview
     const completedTopics = topics.filter(t => t.status === 'completed').length;
-    const totalTopics = topics.length;
-    const totalSessions = sessions.filter(s => s.sessionType === 'study').length;
-    const totalMinutes = sessions.filter(s => s.sessionType === 'study').reduce((sum, s) => sum + s.durationMinutes, 0);
-    return { minutesToday, sessionsToday: todaySessions.length, dueCards, completedTopics, totalTopics, totalSessions, totalMinutes };
-  }, [sessions, flashcards, topics]);
+    const totalMinutes = sessions.reduce((sum, s) => sum + s.durationMinutes, 0);
+    
+    // Weekly logic
+    const weekDates = getWeekDates();
+    const maxMins = Math.max(30, ...weekDates.map(d => streaks.find(s => s.date === d)?.minutesStudied || 0));
 
-  const recentSessions = useMemo(() => {
-    return [...sessions]
-      .filter(s => s.sessionType === 'study')
-      .sort((a, b) => b.startTime.localeCompare(a.startTime))
-      .slice(0, 5);
-  }, [sessions]);
+    return { 
+      minutesToday, 
+      sessionsToday: todaySessions.length, 
+      dueCards, 
+      dueCount: Storage.getDueFlashcards(flashcards).length,
+      completedTopics, 
+      totalMinutes,
+      weekDates,
+      maxMins
+    };
+  }, [sessions, flashcards, topics, streaks]);
 
-  const goalProgress = settings.dailyGoalMinutes > 0 ? todayStats.minutesToday / settings.dailyGoalMinutes : 0;
+  const goalProgress = settings.dailyGoalMinutes > 0 ? dashData.minutesToday / settings.dailyGoalMinutes : 0;
 
   return (
-    <View style={[styles.container, { paddingTop: Platform.OS === 'web' ? 67 : insets.top }]}>
+    <View style={[styles.container, { paddingTop: Platform.OS === 'web' ? 20 : insets.top }]}>
       <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.scrollContent}>
-        <Animated.View entering={FadeInDown.delay(0).springify()} style={styles.header}>
+        
+        {/* Header Section */}
+        <Animated.View entering={FadeInDown.duration(800)} style={styles.header}>
           <View>
-            <Text style={styles.greeting}>{getGreeting()}</Text>
-            <Text style={styles.appName}>TrackPrep</Text>
+            <Text style={styles.greeting}>{getGreeting()},</Text>
+            <Text style={styles.appName}>Future Achiever ✨</Text>
           </View>
           <View style={styles.headerRight}>
             <View style={styles.streakChip}>
-              <Ionicons name="flame" size={16} color="#FF9F43" />
+              <Ionicons name="flame" size={18} color="#FF9F43" />
               <Text style={styles.streakNum}>{currentStreak}</Text>
             </View>
             <Pressable onPress={() => router.push('/settings')} style={styles.settingsBtn}>
-              <Ionicons name="settings-outline" size={22} color={Colors.textSecondary} />
+              <Ionicons name="person-circle-outline" size={28} color={Colors.textSecondary} />
             </Pressable>
           </View>
         </Animated.View>
 
-        <AnimatedGoalRing progress={goalProgress} minutesToday={todayStats.minutesToday} goalMinutes={settings.dailyGoalMinutes} />
+       {/* 1. Compact Weekly Activity */}
+{/* 1. Enhanced Weekly Activity with See All */}
+<Animated.View entering={FadeInUp.delay(100)} style={styles.chartCard}>
+  <View style={styles.cardHeaderRow}>
+    <View>
+      <Text style={styles.chartTitle}>Weekly Activity</Text>
+      <Text style={styles.cardSub}>Consistency last 7 days</Text>
+    </View>
+    <Pressable 
+      onPress={() => router.push('/history')}
+      style={({ pressed }) => [{ opacity: pressed ? 0.6 : 1 }]}
+    >
+      <Text style={styles.seeAllText}>See All</Text>
+    </Pressable>
+  </View>
 
-        <Animated.View entering={FadeInDown.delay(300).springify()} style={styles.statsRow}>
-          <StatPill icon="flash" value={`${todayStats.sessionsToday}`} label="Sessions" color={Colors.primary} delay={350} />
-          <StatPill icon="checkmark-done" value={`${todayStats.completedTopics}`} label="Done" color={Colors.success} delay={400} />
-          <StatPill icon="copy" value={`${todayStats.dueCards}`} label="Due" color={Colors.accent} delay={450} />
-        </Animated.View>
-
-        <Animated.View entering={FadeInDown.delay(500).springify()} style={styles.section}>
-          <Text style={styles.sectionTitle}>Quick Actions</Text>
-          <View style={styles.quickActionsRow}>
-            <QuickActionButton icon="flash" label="Focus" color={Colors.primary} onPress={() => router.push('/focus')} delay={550} />
-            <QuickActionButton icon="timer" label="Timer" color={Colors.accent} onPress={() => router.push('/(tabs)/timer')} delay={600} />
-            <QuickActionButton icon="add-circle" label="Note" color={Colors.secondary} onPress={() => router.push('/(tabs)/notes')} delay={650} />
-            <QuickActionButton icon="copy" label="Review" color="#FDCB6E" onPress={() => router.push('/(tabs)/cards')} delay={700} />
+  <View style={styles.weekChart}>
+    {dashData.weekDates.map((date) => {
+      const mins = streaks.find(s => s.date === date)?.minutesStudied || 0;
+      const heightPercent = Math.max(10, (mins / dashData.maxMins) * 100) + "%";
+      const isToday = date === getTodayStr();
+      
+      return (
+        <View key={date} style={styles.weekDay}>
+          <View style={styles.barContainer}>
+            <LinearGradient
+              colors={isToday ? [Colors.primary, '#6C5CE7'] : [Colors.surfaceTertiary, Colors.surfaceTertiary]}
+              style={[styles.bar, { height: heightPercent }]}
+            />
           </View>
-        </Animated.View>
-
-        <Animated.View entering={FadeInDown.delay(700).springify()} style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Weekly Activity</Text>
-            <Pressable onPress={() => router.push('/history')}>
-              <Text style={styles.seeAll}>See All</Text>
-            </Pressable>
-          </View>
-          <View style={styles.card}>
-            <WeekChart streaks={streaks} />
-          </View>
-        </Animated.View>
-
-        <Animated.View entering={FadeInDown.delay(800).springify()} style={styles.section}>
-          <LinearGradient colors={[Colors.primary + '15', Colors.gradient2 + '08']} style={styles.quoteCard} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }}>
-            <Ionicons name="chatbubble-ellipses" size={20} color={Colors.primary} style={{ marginBottom: 8 }} />
-            <Text style={styles.quoteText}>{quote.text}</Text>
-            <Text style={styles.quoteAuthor}>- {quote.author}</Text>
+          <Text style={[styles.dayLabel, isToday && { color: Colors.primary, fontWeight: '700' }]}>
+            {getDayLabel(date)}
+          </Text>
+        </View>
+      );
+    })}
+  </View>
+</Animated.View>
+        {/* AI Insight Card */}
+        <Animated.View entering={FadeInUp.delay(200)} style={styles.insightCard}>
+          <LinearGradient colors={[Colors.primary + '20', 'transparent']} style={styles.insightGradient} start={{x:0, y:0}} end={{x:1, y:0}}>
+            <MaterialCommunityIcons name="brain" size={20} color={Colors.primary} />
+            <Text style={styles.insightText}>
+              {dashData.minutesToday > 0 
+                ? `You've completed ${Math.round(goalProgress * 100)}% of your goal. Keep it up!`
+                : "Your brain is most active in the morning. Start a session now!"}
+            </Text>
           </LinearGradient>
         </Animated.View>
 
+        {/* Main Progress Ring */}
+        <AnimatedGoalRing progress={goalProgress} minutesToday={dashData.minutesToday} goalMinutes={settings.dailyGoalMinutes} />
+
+        {/* Quick Stats Row */}
+        <View style={styles.statsRow}>
+          <StatPill icon="time-outline" value={`${dashData.minutesToday}m`} label="Today" color={Colors.primary} delay={400} />
+          <StatPill icon="checkbox-outline" value={`${dashData.completedTopics}`} label="Topics" color={Colors.success} delay={500} />
+          <StatPill icon="repeat-outline" value={`${dashData.dueCount}`} label="Due" color={Colors.accent} delay={600} />
+        </View>
+
+        {/* 2. Lifetime Stats (New) */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Lifetime Stats</Text>
+          <View style={styles.lifetimeRow}>
+            <View style={styles.lifetimeItem}>
+              <Text style={styles.lifetimeValue}>{Math.floor(dashData.totalMinutes / 60)}h</Text>
+              <Text style={styles.lifetimeLabel}>Total Study</Text>
+            </View>
+            <View style={styles.lifetimeItem}>
+              <Text style={styles.lifetimeValue}>{notes.length}</Text>
+              <Text style={styles.lifetimeLabel}>Notes</Text>
+            </View>
+            <View style={styles.lifetimeItem}>
+              <Text style={styles.lifetimeValue}>{sessions.length}</Text>
+              <Text style={styles.lifetimeLabel}>Sessions</Text>
+            </View>
+          </View>
+        </View>
+
+        {/* Launchpad Quick Actions */}
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Launchpad</Text>
+          <View style={styles.quickActionsRow}>
+            <QuickActionButton icon="rocket-outline" label="Focus" color={Colors.primary} onPress={() => router.push('/focus')} delay={700} />
+            <QuickActionButton icon="hourglass-outline" label="Timer" color={Colors.accent} onPress={() => router.push('/(tabs)/timer')} delay={800} />
+            <QuickActionButton icon="create-outline" label="Notes" color={Colors.secondary} onPress={() => router.push('/(tabs)/notes')} delay={900} />
+            <QuickActionButton icon="layers-outline" label="Flash" color="#FDCB6E" onPress={() => router.push('/(tabs)/cards')} delay={1000} />
+          </View>
+        </View>
+
+        {/* 3. Recent Review Cards (New) */}
+        {dashData.dueCards.length > 0 && (
+          <View style={styles.section}>
+             <View style={styles.sectionHeader}>
+               <Text style={styles.sectionTitle}>Due for Review</Text>
+             </View>
+             <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.horizontalScroll}>
+                {dashData.dueCards.map((card, idx) => (
+                  <Pressable key={card.id} style={styles.miniCard} onPress={() => router.push('/(tabs)/cards')}>
+                    <Text style={styles.miniCardText} numberOfLines={2}>{card.front}</Text>
+                    <Ionicons name="chevron-forward-circle" size={20} color={Colors.accent} />
+                  </Pressable>
+                ))}
+             </ScrollView>
+          </View>
+        )}
+
+        {/* Subject Progress Section */}
         {syllabi.length > 0 && (
-          <Animated.View entering={FadeInDown.delay(900).springify()} style={styles.section}>
+          <View style={styles.section}>
             <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Subjects</Text>
+              <Text style={styles.sectionTitle}>Subject Mastery</Text>
               <Pressable onPress={() => router.push('/(tabs)/syllabus')}>
-                <Text style={styles.seeAll}>View All</Text>
+                <Text style={styles.seeAll}>See All</Text>
               </Pressable>
             </View>
             {syllabi.slice(0, 3).map((s, idx) => {
               const subTopics = topics.filter(t => t.syllabusId === s.id);
               const progress = Storage.getSyllabusProgress(subTopics);
+              const pending = subTopics.filter(t => t.status !== 'completed').length;
               return (
-                <Animated.View key={s.id} entering={FadeInDown.delay(950 + idx * 60).springify()}>
-                  <Pressable
-                    style={({ pressed }) => [styles.subjectCard, pressed && { transform: [{ scale: 0.97 }] }]}
-                    onPress={() => router.push(`/syllabus/${s.id}`)}
-                  >
-                    <View style={[styles.subjectDot, { backgroundColor: s.color }]} />
-                    <View style={styles.subjectInfo}>
-                      <Text style={styles.subjectName} numberOfLines={1}>{s.name}</Text>
-                      <View style={styles.progressBar}>
-                        <LinearGradient colors={[s.color, s.color + 'AA']} style={[styles.progressFill, { width: `${progress}%` }]} start={{ x: 0, y: 0 }} end={{ x: 1, y: 0 }} />
+                <Animated.View key={s.id} entering={FadeInDown.delay(1100 + idx * 100)}>
+                  <Pressable style={styles.subjectCard} onPress={() => router.push(`/syllabus/${s.id}`)}>
+                    <View style={[styles.subjectColorTab, { backgroundColor: s.color }]} />
+                    <View style={styles.subjectContent}>
+                      <View style={styles.subjectHeaderRow}>
+                        <Text style={styles.subjectName}>{s.name}</Text>
+                        <Text style={[styles.pendingText, { color: s.color }]}>{pending} left</Text>
+                      </View>
+                      <View style={styles.progressContainer}>
+                        <View style={styles.progressTrack}>
+                          <View style={[styles.progressFill, { width: `${progress}%`, backgroundColor: s.color }]} />
+                        </View>
+                        <Text style={styles.progressPercentText}>{Math.round(progress)}%</Text>
                       </View>
                     </View>
-                    <Text style={[styles.progressText, { color: s.color }]}>{progress}%</Text>
                   </Pressable>
                 </Animated.View>
               );
             })}
-          </Animated.View>
+          </View>
         )}
 
-        <Animated.View entering={FadeInDown.delay(1000).springify()} style={styles.section}>
-          <Text style={styles.sectionTitle}>Lifetime Stats</Text>
-          <View style={styles.lifetimeRow}>
-            <View style={styles.lifetimeItem}>
-              <LinearGradient colors={[Colors.gradient1 + '25', Colors.gradient1 + '08']} style={styles.lifetimeIconBg}>
-                <MaterialCommunityIcons name="clock-outline" size={20} color={Colors.primary} />
-              </LinearGradient>
-              <Text style={styles.lifetimeValue}>{formatMinutes(todayStats.totalMinutes)}</Text>
-              <Text style={styles.lifetimeLabel}>Total Study</Text>
-            </View>
-            <View style={styles.lifetimeItem}>
-              <LinearGradient colors={[Colors.success + '25', Colors.success + '08']} style={styles.lifetimeIconBg}>
-                <Ionicons name="flash" size={20} color={Colors.success} />
-              </LinearGradient>
-              <Text style={styles.lifetimeValue}>{todayStats.totalSessions}</Text>
-              <Text style={styles.lifetimeLabel}>Sessions</Text>
-            </View>
-            <View style={styles.lifetimeItem}>
-              <LinearGradient colors={[Colors.accent + '25', Colors.accent + '08']} style={styles.lifetimeIconBg}>
-                <Ionicons name="book" size={20} color={Colors.accent} />
-              </LinearGradient>
-              <Text style={styles.lifetimeValue}>{syllabi.length}</Text>
-              <Text style={styles.lifetimeLabel}>Subjects</Text>
-            </View>
-            <View style={styles.lifetimeItem}>
-              <LinearGradient colors={['#FDCB6E25', '#FDCB6E08']} style={styles.lifetimeIconBg}>
-                <Ionicons name="document-text" size={20} color="#FDCB6E" />
-              </LinearGradient>
-              <Text style={styles.lifetimeValue}>{notes.length}</Text>
-              <Text style={styles.lifetimeLabel}>Notes</Text>
+        {/* 4. Recent Sessions (New) */}
+        {sessions.length > 0 && (
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Recent Sessions</Text>
+            <View style={styles.sessionBox}>
+              {sessions.slice(-3).reverse().map((sess, i) => (
+                <View key={sess.id} style={[styles.sessionRow, i === 2 && { borderBottomWidth: 0 }]}>
+                  <View style={styles.sessionIcon}>
+                    <Feather name="clock" size={14} color={Colors.textSecondary} />
+                  </View>
+                  <Text style={styles.sessionText}>{formatMinutes(sess.durationMinutes)} focus session</Text>
+                  <Text style={styles.sessionTime}>{formatSessionTime(sess.startTime)}</Text>
+                </View>
+              ))}
             </View>
           </View>
-        </Animated.View>
-
-        {recentSessions.length > 0 && (
-          <Animated.View entering={FadeInDown.delay(1100).springify()} style={styles.section}>
-            <View style={styles.sectionHeader}>
-              <Text style={styles.sectionTitle}>Recent Sessions</Text>
-              <Pressable onPress={() => router.push('/history')}>
-                <Text style={styles.seeAll}>See All</Text>
-              </Pressable>
-            </View>
-            {recentSessions.map((s, i) => (
-              <View key={s.id} style={styles.sessionRow}>
-                <View style={[styles.sessionDot, { backgroundColor: Colors.primary }]} />
-                <View style={styles.sessionInfo}>
-                  <Text style={styles.sessionDuration}>{formatMinutes(s.durationMinutes)} study session</Text>
-                  <Text style={styles.sessionTime}>{formatSessionTime(s.startTime)}</Text>
-                </View>
-              </View>
-            ))}
-          </Animated.View>
         )}
 
-        <View style={{ height: 120 }} />
+        {/* Motivational Quote */}
+        <Animated.View entering={FadeInUp.delay(1400)} style={styles.quoteBox}>
+          <Ionicons name="quote" size={24} color={Colors.primary + '40'} />
+          <Text style={styles.quoteText}>{quote.text}</Text>
+          <Text style={styles.quoteAuthor}>— {quote.author}</Text>
+        </Animated.View>
+
+        <View style={{ height: 110 }} />
       </ScrollView>
     </View>
   );
 }
 
+/* =============================================================================
+   STYLES
+   ============================================================================= */
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
   scrollContent: { paddingHorizontal: 20 },
-  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, marginTop: 12 },
-  greeting: { fontSize: 14, fontFamily: 'Inter_400Regular', color: Colors.textSecondary },
-  appName: { fontSize: 28, fontFamily: 'Inter_700Bold', color: Colors.text, marginTop: 2 },
-  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  streakChip: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: '#FF9F4318', paddingHorizontal: 12, paddingVertical: 6, borderRadius: 16 },
-  streakNum: { fontSize: 15, fontFamily: 'Inter_700Bold', color: '#FF9F43' },
-  settingsBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: Colors.surface, alignItems: 'center', justifyContent: 'center' },
-  ringContainer: { alignItems: 'center', paddingVertical: 20 },
-  ringGlow: { position: 'absolute', width: RING_SIZE + 40, height: RING_SIZE + 40, borderRadius: (RING_SIZE + 40) / 2, backgroundColor: Colors.primaryGlow },
-  ringWrap: { width: RING_SIZE, height: RING_SIZE, alignItems: 'center', justifyContent: 'center' },
-  svgContainer: { position: 'absolute', width: RING_SIZE, height: RING_SIZE },
-  ringBg: { position: 'absolute', width: RING_SIZE, height: RING_SIZE, borderRadius: RING_SIZE / 2, borderWidth: RING_STROKE, borderColor: Colors.surfaceTertiary },
-  ringProgress: { position: 'absolute', width: RING_SIZE, height: RING_SIZE, borderRadius: RING_SIZE / 2, overflow: 'hidden' },
-  ringGradient: { width: RING_SIZE, height: RING_SIZE, borderRadius: RING_SIZE / 2, borderWidth: RING_STROKE, borderColor: 'transparent' },
-  ringInner: { flex: 1, borderRadius: RING_SIZE / 2, backgroundColor: Colors.background },
-  ringCenter: { alignItems: 'center' },
-  ringPercent: { fontSize: 36, fontFamily: 'Inter_700Bold', color: Colors.text },
-  ringLabel: { fontSize: 14, fontFamily: 'Inter_600SemiBold', color: Colors.primary, marginTop: -2 },
-  ringGoal: { fontSize: 11, fontFamily: 'Inter_400Regular', color: Colors.textTertiary, marginTop: 2 },
-  statsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, marginBottom: 28 },
-  statPill: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: Colors.surface, borderRadius: 14, paddingHorizontal: 12, paddingVertical: 12, borderWidth: 1 },
-  statPillIcon: { width: 30, height: 30, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
-  statPillValue: { fontSize: 16, fontFamily: 'Inter_700Bold', color: Colors.text },
-  statPillLabel: { fontSize: 10, fontFamily: 'Inter_400Regular', color: Colors.textTertiary },
-  section: { marginBottom: 24 },
-  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 },
-  sectionTitle: { fontSize: 18, fontFamily: 'Inter_700Bold', color: Colors.text, marginBottom: 14 },
-  seeAll: { fontSize: 13, fontFamily: 'Inter_600SemiBold', color: Colors.primary, marginBottom: 14 },
-  quickActionsRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10 },
-  quickAction: { flex: 1, alignItems: 'center', gap: 8 },
-  quickActionGradient: { width: 56, height: 56, borderRadius: 18, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.06)' },
-  quickActionLabel: { fontSize: 11, fontFamily: 'Inter_500Medium', color: Colors.textSecondary },
-  card: { backgroundColor: Colors.surface, borderRadius: 20, padding: 20, borderWidth: 1, borderColor: Colors.border },
-  weekChart: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', height: 110 },
+  header: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 20 },
+  greeting: { fontSize: 16, color: Colors.textSecondary, fontFamily: 'Inter_400Regular' },
+  appName: { fontSize: 22, color: Colors.text, fontFamily: 'Inter_700Bold' },
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: 12 },
+  streakChip: { flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: '#FF9F4320', paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 },
+  streakNum: { color: '#FF9F43', fontWeight: '800', fontSize: 14 },
+  settingsBtn: { opacity: 0.8 },
+
+  // Weekly Chart
+  chartCard: { 
+    backgroundColor: Colors.surface, 
+    borderRadius: 20, 
+    padding: 16, 
+    marginBottom: 15, 
+    borderWidth: 1, 
+    borderColor: Colors.border 
+  },
+  // New Header Row for Chart
+  cardHeaderRow: { 
+    flexDirection: 'row', 
+    justifyContent: 'space-between', 
+    alignItems: 'flex-start', 
+    marginBottom: 20 
+  },
+  chartTitle: { 
+    fontSize: 15, 
+    color: Colors.text, 
+    fontFamily: 'Inter_700Bold' 
+  },
+  cardSub: { 
+    fontSize: 11, 
+    color: Colors.textTertiary, 
+    marginTop: 2 
+  },
+  seeAllText: { 
+    fontSize: 12, 
+    color: Colors.primary, 
+    fontFamily: 'Inter_600SemiBold',
+    paddingLeft: 10,
+    paddingBottom: 5
+  },
+  weekChart: { 
+    flexDirection: 'row', 
+    justifyContent: 'space-between', 
+    alignItems: 'flex-end', 
+    height: 60 
+  },
   weekDay: { alignItems: 'center', flex: 1 },
-  barContainer: { height: 70, justifyContent: 'flex-end' },
-  bar: { width: 22, borderRadius: 11, minHeight: 6 },
-  dayLabel: { fontSize: 11, fontFamily: 'Inter_500Medium', color: Colors.textTertiary, marginTop: 8 },
-  dayLabelActive: { color: Colors.primary, fontFamily: 'Inter_700Bold' },
-  dayMins: { fontSize: 9, fontFamily: 'Inter_500Medium', color: Colors.textTertiary, marginTop: 2 },
-  quoteCard: { borderRadius: 20, padding: 20, borderWidth: 1, borderColor: Colors.primary + '20' },
-  quoteText: { fontSize: 15, fontFamily: 'Inter_500Medium', color: Colors.text, lineHeight: 24, fontStyle: 'italic' as const },
-  quoteAuthor: { fontSize: 12, fontFamily: 'Inter_400Regular', color: Colors.textSecondary, marginTop: 8 },
-  subjectCard: { backgroundColor: Colors.surface, borderRadius: 16, padding: 16, flexDirection: 'row', alignItems: 'center', marginBottom: 10, gap: 14, borderWidth: 1, borderColor: Colors.border },
-  subjectDot: { width: 12, height: 12, borderRadius: 6 },
-  subjectInfo: { flex: 1 },
-  subjectName: { fontSize: 15, fontFamily: 'Inter_600SemiBold', color: Colors.text, marginBottom: 8 },
-  progressBar: { height: 5, backgroundColor: Colors.surfaceTertiary, borderRadius: 3, overflow: 'hidden' },
-  progressFill: { height: 5, borderRadius: 3 },
-  progressText: { fontSize: 15, fontFamily: 'Inter_700Bold' },
-  lifetimeRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 8 },
-  lifetimeItem: { flex: 1, alignItems: 'center', backgroundColor: Colors.surface, borderRadius: 16, paddingVertical: 16, paddingHorizontal: 4, borderWidth: 1, borderColor: Colors.border },
-  lifetimeIconBg: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', marginBottom: 8 },
-  lifetimeValue: { fontSize: 18, fontFamily: 'Inter_700Bold', color: Colors.text },
-  lifetimeLabel: { fontSize: 10, fontFamily: 'Inter_400Regular', color: Colors.textTertiary, marginTop: 2 },
-  sessionRow: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: Colors.border },
-  sessionDot: { width: 8, height: 8, borderRadius: 4 },
-  sessionInfo: { flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  sessionDuration: { fontSize: 14, fontFamily: 'Inter_500Medium', color: Colors.text },
-  sessionTime: { fontSize: 12, fontFamily: 'Inter_400Regular', color: Colors.textTertiary },
+  barContainer: {
+    width: 10,
+    height: 50,
+    backgroundColor: Colors.surfaceTertiary + '30',
+    borderRadius: 5,
+    justifyContent: 'flex-end',
+    overflow: 'hidden'
+  },
+  bar: { width: '100%', borderRadius: 5 },
+  dayLabel: { 
+    fontSize: 9, 
+    color: Colors.textTertiary, 
+    marginTop: 8, 
+    fontFamily: 'Inter_600SemiBold' 
+  },
+  // --- COMPACT INSIGHT CARD ---
+  insightCard: { 
+    backgroundColor: Colors.surface, 
+    borderRadius: 14, 
+    overflow: 'hidden', 
+    borderWidth: 1, 
+    borderColor: Colors.primary + '15', 
+    marginBottom: 12,
+  },
+  insightGradient: { 
+    flexDirection: 'row', 
+    alignItems: 'center', 
+    padding: 10, // Compact padding
+    gap: 10 
+  },
+  insightIconWrapper: {
+    width: 32, // Smaller icon box
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: Colors.primary + '12',
+    justifyContent: 'center',
+    alignItems: 'center'
+  },
+  insightText: { 
+    flex: 1, 
+    color: Colors.textSecondary, 
+    fontSize: 12, // Smaller text
+    lineHeight: 16,
+    fontFamily: 'Inter_500Medium'
+  },
+
+  // Ring
+  ringContainer: { alignItems: 'center', marginVertical: 20 },
+  ringGlow: { position: 'absolute', width: RING_SIZE + 40, height: RING_SIZE + 40, borderRadius: (RING_SIZE + 40) / 2, backgroundColor: Colors.primary + '10' },
+  ringWrap: { width: RING_SIZE, height: RING_SIZE, justifyContent: 'center', alignItems: 'center' },
+  svgContainer: { position: 'absolute', width: RING_SIZE, height: RING_SIZE },
+  ringBg: { width: RING_SIZE, height: RING_SIZE, borderRadius: RING_SIZE / 2, borderWidth: RING_STROKE, borderColor: Colors.surfaceTertiary, opacity: 0.3 },
+  ringProgressOverlay: { position: 'absolute', width: RING_SIZE, height: RING_SIZE, alignItems: 'center', justifyContent: 'center' },
+  ringProgressInner: { width: RING_SIZE, height: RING_SIZE, borderRadius: RING_SIZE / 2, borderWidth: RING_STROKE, borderColor: Colors.primary, borderLeftColor: 'transparent', borderBottomColor: 'transparent' },
+  ringCenter: { alignItems: 'center' },
+  ringPercent: { fontSize: 42, color: Colors.text, fontFamily: 'Inter_800ExtraBold' },
+  ringLabel: { fontSize: 16, color: Colors.primary, fontFamily: 'Inter_700Bold' },
+  ringGoal: { fontSize: 12, color: Colors.textTertiary, marginTop: 4 },
+
+  statsRow: { flexDirection: 'row', gap: 12, marginBottom: 30 },
+  statPill: { flex: 1, backgroundColor: Colors.surface, borderRadius: 20, padding: 12, borderWidth: 1, flexDirection: 'row', alignItems: 'center', gap: 8 },
+  statPillIcon: { width: 34, height: 34, borderRadius: 10, justifyContent: 'center', alignItems: 'center' },
+  statPillValue: { fontSize: 16, color: Colors.text, fontWeight: '700' },
+  statPillLabel: { fontSize: 10, color: Colors.textTertiary },
+
+  // Lifetime Stats
+  lifetimeRow: { flexDirection: 'row', gap: 10, marginBottom: 10 },
+  lifetimeItem: { flex: 1, backgroundColor: Colors.surface, padding: 15, borderRadius: 16, borderWidth: 1, borderColor: Colors.border, alignItems: 'center' },
+  lifetimeValue: { fontSize: 18, color: Colors.text, fontFamily: 'Inter_700Bold' },
+  lifetimeLabel: { fontSize: 10, color: Colors.textTertiary, marginTop: 2 },
+
+  section: { marginBottom: 25 },
+  sectionHeader: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 15 },
+  sectionTitle: { fontSize: 16, color: Colors.text, fontFamily: 'Inter_700Bold', marginBottom: 12 },
+  seeAll: { color: Colors.primary, fontWeight: '600', fontSize: 13 },
+
+  quickActionsRow: { flexDirection: 'row', justifyContent: 'space-between' },
+  quickAction: { alignItems: 'center', gap: 8 },
+  quickActionGradient: { width: 64, height: 64, borderRadius: 22, justifyContent: 'center', alignItems: 'center', borderWidth: 1, borderColor: 'rgba(255,255,255,0.05)' },
+  quickActionLabel: { fontSize: 12, color: Colors.textSecondary, fontWeight: '500' },
+
+  // Mini Cards for Review
+  horizontalScroll: { marginHorizontal: -20, paddingHorizontal: 20 },
+  miniCard: { width: 150, backgroundColor: Colors.surface, padding: 15, borderRadius: 16, marginRight: 12, borderWidth: 1, borderColor: Colors.accent + '30', flexDirection: 'row', alignItems: 'center', gap: 10 },
+  miniCardText: { flex: 1, fontSize: 12, color: Colors.textSecondary, lineHeight: 16 },
+
+  subjectCard: { backgroundColor: Colors.surface, borderRadius: 18, marginBottom: 12, flexDirection: 'row', overflow: 'hidden', borderWidth: 1, borderColor: Colors.border },
+  subjectColorTab: { width: 6 },
+  subjectContent: { flex: 1, padding: 16 },
+  subjectHeaderRow: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 10 },
+  subjectName: { fontSize: 15, color: Colors.text, fontFamily: 'Inter_600SemiBold' },
+  pendingText: { fontSize: 11, fontWeight: '600' },
+  progressContainer: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  progressTrack: { flex: 1, height: 6, backgroundColor: Colors.surfaceTertiary, borderRadius: 3, overflow: 'hidden' },
+  progressFill: { height: '100%', borderRadius: 3 },
+  progressPercentText: { fontSize: 12, color: Colors.textTertiary, width: 30, textAlign: 'right' },
+
+  // Session Box
+  sessionBox: { backgroundColor: Colors.surface, borderRadius: 20, padding: 10, borderWidth: 1, borderColor: Colors.border },
+  sessionRow: { flexDirection: 'row', alignItems: 'center', padding: 12, borderBottomWidth: 1, borderBottomColor: Colors.border },
+  sessionIcon: { width: 28, height: 28, borderRadius: 8, backgroundColor: Colors.background, justifyContent: 'center', alignItems: 'center', marginRight: 12 },
+  sessionText: { flex: 1, fontSize: 13, color: Colors.textSecondary },
+  sessionTime: { fontSize: 11, color: Colors.textTertiary },
+
+  quoteBox: { backgroundColor: Colors.surface, padding: 25, borderRadius: 24, alignItems: 'center', borderWidth: 1, borderColor: Colors.border, marginTop: 10 },
+  quoteText: { color: Colors.textSecondary, fontSize: 15, textAlign: 'center', fontStyle: 'italic', lineHeight: 24, marginVertical: 10 },
+  quoteAuthor: { color: Colors.primary, fontWeight: '700', fontSize: 13 }
 });

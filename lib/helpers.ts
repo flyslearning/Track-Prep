@@ -3,6 +3,17 @@ export const SYLLABUS_COLORS = [
   '#EF4444', '#00B894', '#6366F1', '#00CEC9', '#F97316',
 ];
 
+// --- TIME FIX HELPERS ---
+
+// यह फंक्शन ISO स्ट्रिंग के बजाय लोकल YYYY-MM-DD स्ट्रिंग देगा
+export function getLocalDayStr(date: Date = new Date()): string {
+  const offset = date.getTimezoneOffset();
+  const localDate = new Date(date.getTime() - (offset * 60 * 1000));
+  return localDate.toISOString().split('T')[0];
+}
+
+// ------------------------
+
 export function formatMinutes(mins: number): string {
   if (mins < 60) return `${mins}m`;
   const h = Math.floor(mins / 60);
@@ -13,48 +24,62 @@ export function formatMinutes(mins: number): string {
 export function formatDate(dateStr: string): string {
   const d = new Date(dateStr);
   const now = new Date();
+  
+  // Date Comparison without time to avoid timezone shifts
+  if (d.toDateString() === now.toDateString()) return 'Today';
+  
+  const yesterday = new Date();
+  yesterday.setDate(now.getDate() - 1);
+  if (d.toDateString() === yesterday.toDateString()) return 'Yesterday';
+
   const diff = now.getTime() - d.getTime();
   const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-  if (days === 0) return 'Today';
-  if (days === 1) return 'Yesterday';
-  if (days < 7) return `${days}d ago`;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  
+  if (days < 7 && days > 0) return `${days}d ago`;
+  return d.toLocaleDateString('en-In', { month: 'short', day: 'numeric' });
 }
 
 export function formatDeadline(dateStr: string | null): string {
   if (!dateStr) return '';
   const d = new Date(dateStr);
   const now = new Date();
+  now.setHours(0, 0, 0, 0); // Reset for fair comparison
+  
   const diff = d.getTime() - now.getTime();
   const days = Math.ceil(diff / (1000 * 60 * 60 * 24));
+  
   if (days < 0) return 'Overdue';
   if (days === 0) return 'Due today';
   if (days === 1) return 'Due tomorrow';
   if (days < 7) return `${days} days left`;
-  return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return d.toLocaleDateString('en-In', { month: 'short', day: 'numeric' });
 }
 
+// FIX: getTodayStr अब लोकल इंडिया टाइम के हिसाब से डेट देगा
 export function getTodayStr(): string {
-  return new Date().toISOString().split('T')[0];
+  return getLocalDayStr();
 }
 
+// FIX: getWeekDates अब इंडिया के कैलेंडर के हिसाब से डेट्स बनाएगा
 export function getWeekDates(): string[] {
   const dates: string[] = [];
-  const now = new Date();
   for (let i = 6; i >= 0; i--) {
-    const d = new Date(now);
+    const d = new Date();
     d.setDate(d.getDate() - i);
-    dates.push(d.toISOString().split('T')[0]);
+    dates.push(getLocalDayStr(d));
   }
   return dates;
 }
 
+// FIX: इसमें 'T00:00:00' हटाकर सीधे लोकल डेट ऑब्जेक्ट का उपयोग करें
 export function getDayLabel(dateStr: string): string {
-  const d = new Date(dateStr + 'T00:00:00');
-  return d.toLocaleDateString('en-US', { weekday: 'short' }).slice(0, 2);
+  const [year, month, day] = dateStr.split('-').map(Number);
+  const d = new Date(year, month - 1, day);
+  return d.toLocaleDateString('en-In', { weekday: 'short' }).slice(0, 2);
 }
 
 export function getGreeting(): string {
+  // यह फोन के लोकल टाइम (IST) के घंटों को देखेगा
   const h = new Date().getHours();
   if (h < 12) return 'Good Morning';
   if (h < 17) return 'Good Afternoon';
@@ -84,7 +109,8 @@ export function getDailyQuote(): { text: string; author: string } {
   return QUOTES[dayOfYear % QUOTES.length];
 }
 
+// FIX: en-In फॉर्मेट में टाइम दिखाएगा
 export function formatSessionTime(dateStr: string): string {
   const d = new Date(dateStr);
-  return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', hour12: true });
+  return d.toLocaleTimeString('en-In', { hour: 'numeric', minute: '2-digit', hour12: true });
 }
